@@ -1,0 +1,36 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\MediaFile\MediaFileFakeTypes;
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Media Files (existing in-house service)
+    |--------------------------------------------------------------------------
+    |
+    | Wiring for App\Services\MediaFile\MediaFileService. The service itself
+    | is untouched; this file only supplies the config keys it already reads.
+    |
+    */
+    'media-files' => [
+        'disk' => env('MEDIA_FILES_DISK', 'local'),
+        'default_external_disk' => env('MEDIA_FILES_EXTERNAL_DISK', 's3'),
+        'base_path' => env('MEDIA_FILES_BASE_PATH', 'media'),
+        'delete_unattached_files_after' => (int) env('MEDIA_FILES_DELETE_UNATTACHED_AFTER_MINUTES', 60),
+        'default-fakes' => [
+            MediaFileFakeTypes::PDF->value => [
+                base_path('Modules/Ticketing/Database/Fixtures/sample.pdf'),
+            ],
+            MediaFileFakeTypes::JPG->value => [
+                base_path('Modules/Ticketing/Database/Fixtures/sample.jpg'),
+            ],
+            MediaFileFakeTypes::PNG->value => [
+                base_path('Modules/Ticketing/Database/Fixtures/sample.png'),
+            ],
+        ],
+    ],
+
+];

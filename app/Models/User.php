@@ -11,19 +11,20 @@ use App\Traits\ManagesOwnedMediaFiles;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Modules\Ticketing\Domain\Enums\UserRole;
 
 class User extends Authenticatable implements HasMediaFiles, OwnsMediaFiles
 {
-
-    use HasFactory, Notifiable,
-        InteractsWithMediaFiles,
-        ManagesOwnedMediaFiles;
+    use HasFactory, InteractsWithMediaFiles,
+        ManagesOwnedMediaFiles,
+        Notifiable;
 
     /**
      * The attributes that are mass assignable.
      *
      * @var list<string>
      */
+    // 'role' is deliberately excluded: admins are seeded, never self-assigned via a request.
     protected $fillable = [
         'name',
         'email',
@@ -50,6 +51,7 @@ class User extends Authenticatable implements HasMediaFiles, OwnsMediaFiles
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'role' => UserRole::class,
         ];
     }
 
