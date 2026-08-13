@@ -1,3 +1,5 @@
+
+
 ## 1. Mission
 
 Deliver a **ticketing system** where end users submit tickets and a **configurable
@@ -28,14 +30,14 @@ controllers fails. A well-layered project with one missing bonus feature wins.
 
 ## 2. Functional Requirements
 
-### 3.1 End user
+### 2.1 End user
 - Registers and logs in.
 - Creates a ticket with: **title**, **description**, **one mandatory attachment**
   (PDF or image only).
 - Sees their own tickets and their statuses, including **which step rejected the ticket,
   by whom, and why**. Never sees other users' tickets.
 
-### 3.2 Approval chain
+### 2.2 Approval chain
 - Two admins are created **exclusively via seeder** — no self-registration path for admins.
 - Admins can list and view tickets, **approve or reject with a mandatory text reason**,
   and perform **bulk approve**.
@@ -44,17 +46,17 @@ controllers fails. A well-layered project with one missing bonus feature wins.
 - **The number of approval levels is data, not code.** Adding a Level 3 tomorrow must
   cost one seeder row and zero code changes. This is a hard design constraint — see §3.
 
-### 3.3 Mock external web service
+### 2.3 Mock external web service
 - A self-hosted endpoint inside the project that **randomly** returns `200 OK` (success)
   or `500 Internal Server Error` (failure).
 - On failure: **retry every hour until success.**
 - **Every** attempt — successful and failed — is recorded.
 
-### 3.4 Notifications
+### 2.4 Notifications
 When a ticket is approved or rejected, the user receives a notification or email. May be
 faked (`log`/`array` driver) and **must be queued**.
 
-### 3.5 Frontend
+### 2.5 Frontend
 The ticket **list** and ticket **detail** must be rendered by **Vue.js consuming an
 internal Laravel API** — not server-rendered Blade. Blade provides the shell/mount point
 only. Laravel Mix/Vite or a CDN `<script>` tag are both acceptable.
@@ -67,17 +69,21 @@ Six tables plus framework tables. The design separates three concepts that are c
 (and wrongly) collapsed into one status column: **lifecycle state**, **position in the
 approval chain**, and **audit history**.
 
-### 4.1 `users`
+### 3.1 `users`
 One identity table. **There is no separate `actors` or `admins` table** — a second
 identity table would mean two auth guards, two FK targets, and polymorphic actor columns
 in the log, all to express what a single `role` column already expresses.
 
 `id`, `name`, `email`, `password`, `role` (enum: `user`, `admin_level_1`, `admin_level_2`)
 
-### 4.2 `tickets`
-`id`, `user_id`, `title`, `description`, `status` (enum, §4), `current_step_order`,
-`rejected_at_step_id` (nullable)
+### 3.2 `tickets`
+`id`, `user_id`, `tracking_code` (unique), `title`, `description`, `status` (enum, §4),
+`current_step_order`, `rejected_at_step_id` (nullable)
 
+- `tracking_code` is a short human-readable reference (`TCK-2026-0042`) generated on creation
+  and shown to the user everywhere the ticket appears. It costs one column and one generator,
+  and it is what a real support user quotes on the phone. It is **not** related to the
+  workflow-instance question in §14.2 — do not conflate the two.
 - `current_step_order` is a **projection** of the log — a pointer to the step awaiting
   action. It exists so that "tickets waiting on my level" is an indexed `where`, not a
   log aggregation. It must be reconstructible from the log at any time
@@ -86,7 +92,7 @@ in the log, all to express what a single `role` column already expresses.
 - `rejected_at_step_id` denormalises which step rejected the ticket, so list views for both
   the user and admins need no join. The full reason text still comes from the log.
 
-### 4.3 `approval_steps`
+### 3.3 `approval_steps`
 The chain definition — configuration rows, **not** per-ticket rows.
 
 `id`, `order`, `name`, `required_role`
@@ -95,7 +101,7 @@ Seeded as: `(1, 'Technical review', admin_level_1)`, `(2, 'Final approval', admi
 Level 3 = one more row. This table is the entire answer to "what if another admin layer
 appears."
 
-### 4.4 `ticket_logs`
+### 3.4 `ticket_logs`
 Append-only audit trail. **No updates, no soft deletes, ever.**
 
 `id`, `ticket_id`, `sequence`, `action` (enum, §3.7), `actor_id`, `actor_role`,
@@ -111,13 +117,13 @@ Append-only audit trail. **No updates, no soft deletes, ever.**
 - `sequence` is unique per ticket and gives a stable ordering independent of timestamp
   collisions.
 
-### 4.5 `outbox_messages` / `outbox_attempts`
+### 3.5 `outbox_messages` / `outbox_attempts`
 See §6 — these belong to the dispatch module and know nothing about tickets.
 
-### 4.6 Media
+### 3.6 Media
 Provided by an existing in-house service. See §7. **Do not design a media table.**
 
-### 4.7 `TicketLogAction` enum
+### 3.7 `TicketLogAction` enum
 
 ```php
 enum TicketLogAction: string
@@ -139,7 +145,7 @@ the enum is wrong.
 Per-attempt HTTP detail does **not** go here — it lives in `outbox_attempts`. `ticket_logs`
 records milestones only. Two sources of truth for the same fact is a defect.
 
-### 4.8 Framework tables
+### 3.8 Framework tables
 `jobs`, `failed_jobs`, `notifications`, `sessions`, `password_reset_tokens`, `cache` — publish
 Laravel's own migrations. `notifications` is required by §2.4.
 
@@ -147,7 +153,7 @@ Laravel's own migrations. `notifications` is required by §2.4.
 
 ## 4. Ticket Lifecycle & Approval Chain
 
-### 5.1 Status enum — five states, level-agnostic
+### 4.1 Status enum — five states, level-agnostic
 
 ```php
 enum TicketStatus: string
@@ -174,7 +180,7 @@ enum TicketStatus: string
 Transitions: `Pending → Rejected`, `Pending → Dispatching`, `Dispatching → Dispatched`,
 `Dispatching → DispatchFailed`, `DispatchFailed → Dispatching` (retry).
 
-### 5.2 The guard
+### 4.2 The guard
 
 `Pending → Dispatching` is not a free transition. It is guarded by:
 
@@ -189,7 +195,7 @@ The dispatch decision is raised by the domain event `TicketFullyApproved`, fired
 pointer passes the last step. **It is never derived by scanning and folding the log at
 decision time.**
 
-### 5.3 Approving
+### 4.3 Approving
 
 Every approval runs inside a transaction:
 
@@ -205,17 +211,17 @@ Without the lock, two concurrent approvals can both conclude "the chain is compl
 dispatch twice. This is the single most likely correctness bug in the project — the lock
 and the unique index are two independent defences against it, and both are required.
 
-### 5.4 Rejecting
+### 4.4 Rejecting
 Reason is mandatory. Write `rejected_at_step_id`, set status to `Rejected`, log with
 `actor_id`, `actor_role`, `approval_step_id`, and the reason. Terminal.
 
-### 5.5 Bulk approve
+### 4.5 Bulk approve
 Operates only on tickets whose `current_step_order` matches the acting admin's level.
 Non-eligible tickets are **skipped and reported** ("3 of 10 were not eligible"), not
 silently dropped and not treated as an error. The operation is idempotent — resubmitting
 the same IDs is a no-op.
 
-### 5.6 Display
+### 4.6 Display
 A single `Pending` status alone would tell the user very little. Compose the label in the
 presentation layer: `status.label()` + `currentStep.name` → "Pending — technical review".
 The database stays simple; the UI stays informative.
@@ -287,15 +293,15 @@ the project. Class strings in the database break the day a namespace moves; morp
 The dispatch layer is a standalone module implementing the **transactional outbox** pattern.
 It accepts an opaque payload and guarantees eventual delivery. It has no concept of a ticket.
 
-### 7.1 `outbox_messages`
+### 6.1 `outbox_messages`
 `id`, `idempotency_key` (unique), `target`, `payload` (json), `status`, `attempt_count`,
 `next_attempt_at`, `last_error`, `reference_type`, `reference_id`
 
-### 7.2 `outbox_attempts`
+### 6.2 `outbox_attempts`
 `id`, `outbox_message_id`, `attempt_number`, `status_code`, `response_body` (truncated),
 `duration_ms`, `error_message`, `attempted_at`
 
-### 7.3 Why two tables
+### 6.3 Why two tables
 With attempts alone, answering "should I retry this?" means aggregating attempt rows — the
 same log-folding mistake §3.2 avoids, re-entering through the back door. `outbox_messages`
 holds current state; `outbox_attempts` holds history. The scheduler query is:
@@ -306,14 +312,14 @@ where status = 'pending' and next_attempt_at <= now()
 
 with a composite index on `(status, next_attempt_at)`. Nothing else.
 
-### 7.4 Retry
+### 6.4 Retry
 Hourly, per the brief. Implement with a queued job carrying `$tries` plus a `backoff()` of
 hourly intervals, **and** an hourly scheduled command that re-queues anything stuck in
 `pending` past its `next_attempt_at`. The job self-heals; the scheduler catches what the
 queue dropped. Use `WithoutOverlapping` keyed by message ID so the two paths can never
 double-deliver. Document the choice in the README.
 
-### 7.5 Reporting back
+### 6.5 Reporting back
 `Dispatching` emits `MessageDispatched` / `MessageFailed`. `Ticketing` listens and updates
 the ticket status. This is the **only** channel between the modules.
 
@@ -321,11 +327,11 @@ the ticket status. This is the **only** channel between the modules.
 `if ($message->reference_type === 'ticket')` appears inside `Dispatching`, the module has
 lost its independence — treat that line as a build failure.
 
-### 7.6 Idempotency
+### 6.6 Idempotency
 `idempotency_key` is `ticket:{id}` (set by the caller, opaque to the module). If a final
 approval is somehow recorded twice, only one outbox message exists.
 
-### 7.7 Consistency note
+### 6.7 Consistency note
 `Dispatching`/`Dispatched`/`DispatchFailed` on the ticket are projections of outbox state —
 the same principle as `current_step_order`. Keep it consistent; do not invent a second
 mechanism.
@@ -496,17 +502,66 @@ integrate on Day 4 — that is how assessments get submitted broken.
     - [ ] State machine diagram (Mermaid renders natively on GitHub)
     - [ ] API endpoint reference for the Vue-consumed routes
     - [ ] How to trigger and observe a retry locally
-    - [ ] Known limitations / what you would do with more time
+    - [ ] **Known Limitations**, written verbatim from §14.1–14.2
 - [ ] Migrations + seeders (2 admins, approval steps, sample users, tickets across every status)
 - [ ] Sample test data
-- [ ] At least one unit test covering ticket workflow logic
+- [x] At least one unit test covering ticket workflow logic
 - [ ] `docker-compose.yml` (app, DB, queue worker, scheduler) + `.env.example`
 - [ ] `make setup` / `composer setup` one-command bootstrap
 - [ ] GitHub Actions CI running Pint, Larastan, and the test suite
 
 ---
 
-## 14. Definition of Done
+## 14. Known Limitations — Required README Section
+
+The README ends with a `## Known Limitations` section. Not `Future Work` — that heading reads
+as a wish list and gets skipped. `Known Limitations` says you know where the edges of your own
+system are, and reviewers read it.
+
+Every entry follows the same three-part shape: **name the limitation precisely, state why it
+costs nothing at the current scope, and show the migration path.** Never write "due to time
+constraints" — a deliberate scope decision and an unfinished feature look identical on the
+page, and only the wording tells them apart.
+
+### 14.1 Template
+
+> **&lt;Limitation stated as a property of the design, not as an absence&gt;.**
+> This means &lt;the concrete capability that is unavailable&gt;. At the current scope this costs
+> nothing because &lt;reason&gt;. The migration path is &lt;specific, bounded change&gt;.
+
+### 14.2 Required entry — workflow instance
+
+Copy this into the README essentially as written:
+
+> **A ticket carries its position in the approval chain directly, rather than through a
+> separate workflow-instance record.** This means a ticket has exactly one pass through the
+> chain: a rejected ticket cannot be revised and resubmitted as a second, independently tracked
+> round; a ticket cannot sit in two parallel chains at once; and an in-flight ticket cannot be
+> pinned to a flow version, so changing the chain while tickets are in progress would require a
+> data decision rather than a configuration change. At the current scope none of these cost
+> anything — the chain is linear, single-pass, and changes between deployments rather than
+> during them. The migration path is bounded: move `current_step_order` and
+> `rejected_at_step_id` out of `tickets` into a `ticket_workflow_instances` table with a
+> `flow_version` column, and move the row lock in the approval transaction (§4.3) onto the
+> instance row. `approval_steps`, the state machine, and the dispatch module are unaffected.
+
+**The lock detail is not optional.** If the pointer moves to another table and the lock stays
+on `tickets`, the double-dispatch race returns — and returns silently, because the code still
+appears to lock something. Naming it here is what makes the migration path credible rather than
+hand-waved.
+
+### 14.3 Other candidate entries
+
+Add these only if they are actually true of what you shipped:
+
+- Approval steps are linear — no branching, no conditional routing, no parallel approvers.
+- The mock endpoint is not a real integration; no contract test guards the payload shape.
+- Notifications are queued but not deduplicated across rapid successive decisions.
+- No soft deletes on tickets; the audit log is the only record of history.
+
+---
+
+## 15. Definition of Done
 
 1. `php artisan test` is green.
 2. `pint --test` and Larastan report no issues.
@@ -519,7 +574,7 @@ integrate on Day 4 — that is how assessments get submitted broken.
 
 ---
 
-## 15. Operating Protocol
+## 16. Operating Protocol
 
 **Before writing code:**
 1. Restate the requirement in one sentence. If it is ambiguous, record your assumption in the
@@ -552,7 +607,7 @@ integrate on Day 4 — that is how assessments get submitted broken.
 
 ---
 
-## 16. Vue.js Guidance
+## 17. Vue.js Guidance
 
 - **Vue 3, Composition API, `<script setup>`.** Vite over Mix (Mix is legacy; if you choose Mix
   because the brief mentions it, say so in the README).
@@ -571,7 +626,7 @@ integrate on Day 4 — that is how assessments get submitted broken.
 
 ---
 
-## 17. Additional Capabilities
+## 18. Additional Capabilities
 
 Add these **only after** the required scope is complete and green:
 
@@ -598,7 +653,7 @@ Add these **only after** the required scope is complete and green:
 
 ---
 
-## 18. Quick Reference
+## 19. Quick Reference
 
 ```bash
 # Bootstrap
