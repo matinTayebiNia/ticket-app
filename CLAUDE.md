@@ -683,5 +683,12 @@ php artisan test
 
 ---
 
+## 20.Eloquent models
+
+Use `$guarded` for mass assignment, never `$fillable`. Guard `id`,
+`created_at`, `updated_at`, `deleted_at` (if soft-deleting), and any column
+that must not be mass assigned. Never leave `$guarded` empty.
+
+
 *Deadline: 4 days from receipt. Architecture and code quality are 50% of the score — when time
 runs short, cut scope, never cut structure.*

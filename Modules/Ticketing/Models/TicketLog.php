@@ -31,20 +31,10 @@ use Modules\Ticketing\Domain\Enums\UserRole;
  */
 class TicketLog extends Model
 {
-    protected $fillable = [
-        'ticket_id',
-        'sequence',
-        'action',
-        'actor_id',
-        'actor_role',
-        'approval_step_id',
-        'from_status',
-        'to_status',
-        'reason',
-        'context',
-        'occurred_at',
-        'approval_dedup_key',
-    ];
+    // Every column here is written exclusively by Application/Actions with a
+    // fully-controlled array — never a raw request — so nothing beyond the
+    // framework columns needs guarding.
+    protected $guarded = ['id', 'created_at', 'updated_at'];
 
     protected function casts(): array
     {

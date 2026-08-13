@@ -31,10 +31,19 @@ class Ticket extends Model implements HasMediaFiles
 
     public const ATTACHMENT_COLLECTION = 'ticket_attachment';
 
-    // status/current_step_order are deliberately absent: every transition goes
-    // through Modules\Ticketing\Domain\StateMachine\TicketStateMachine.
-    // tracking_code is absent too: it's generated, never client-supplied.
-    protected $fillable = ['user_id', 'title', 'description'];
+    // status/current_step_order are guarded: every transition goes through
+    // Modules\Ticketing\Domain\StateMachine\TicketStateMachine, never mass
+    // assignment. tracking_code is guarded too: it's generated, never
+    // client-supplied.
+    protected $guarded = [
+        'id',
+        'status',
+        'current_step_order',
+        'rejected_at_step_id',
+        'tracking_code',
+        'created_at',
+        'updated_at',
+    ];
 
     protected function casts(): array
     {

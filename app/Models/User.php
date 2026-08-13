@@ -20,15 +20,21 @@ class User extends Authenticatable implements HasMediaFiles, OwnsMediaFiles
         Notifiable;
 
     /**
-     * The attributes that are mass assignable.
+     * The attributes that aren't mass assignable.
+     *
+     * 'role' is guarded: admins are seeded (via forceFill), never self-assigned
+     * through a request — mass-assigning it would let a user grant themselves
+     * admin_level_1/2.
      *
      * @var list<string>
      */
-    // 'role' is deliberately excluded: admins are seeded, never self-assigned via a request.
-    protected $fillable = [
-        'name',
-        'email',
-        'password',
+    protected $guarded = [
+        'id',
+        'role',
+        'email_verified_at',
+        'remember_token',
+        'created_at',
+        'updated_at',
     ];
 
     /**

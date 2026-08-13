@@ -16,7 +16,8 @@ use Modules\Ticketing\Domain\Enums\UserRole;
  */
 class ApprovalStep extends Model
 {
-    protected $fillable = ['order', 'name', 'required_role'];
+    // Configuration rows written only by seeders, never a request.
+    protected $guarded = ['id', 'created_at', 'updated_at'];
 
     protected function casts(): array
     {
