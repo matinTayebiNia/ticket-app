@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * @property mixed $preview_link
+ * @property mixed $download_link
  */
 class MediaFile extends Model
 {
@@ -75,6 +76,16 @@ class MediaFile extends Model
             function () {
                 return app(MediaFileService::class)
                     ->generateUrlFor($this);
+            }
+        );
+    }
+
+    public function downloadLink(): Attribute
+    {
+        return Attribute::get(
+            function () {
+                return app(MediaFileService::class)
+                    ->downloadUrlFor($this);
             }
         );
     }

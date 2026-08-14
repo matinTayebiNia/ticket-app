@@ -24,12 +24,15 @@ class MediaFileService
 
     private string $basePath;
 
+    private int $downloadUrlLiftTime;
+
     private OwnsMediaFiles $model;
 
     public function __construct()
     {
         $this->disk = config('custom.media-files.disk');
         $this->basePath = config('custom.media-files.base_path');
+        $this->downloadUrlLiftTime = (int) config('custom.media-files.download_url_lift_time');
     }
 
     private function sanitizeFileName(string $fileName): string
@@ -241,6 +244,34 @@ class MediaFileService
 
                 return (string) $request->getUri();
 
+            default:
+                return '';
+        }
+    }
+
+    public function downloadUrlFor(MediaFile $mediaFile): string
+    {
+        switch (config('filesystems.disks.'.$mediaFile->disk.'.driver')) {
+            case 'local':
+                $isPrivate = $this->diskIsPrivate($mediaFile->disk);
+                $filePath = $this->generateFilePath(
+                    $mediaFile->id,
+                    $mediaFile->file_name
+                );
+
+                return ! $isPrivate
+                    ? Storage::disk($mediaFile->disk)
+                        ->url($filePath)
+                    : URL::signedRoute('media-files.download', [
+                        'uuid' => $mediaFile->uuid,
+                        'ip' => Crypt::encryptString(request()?->ip()),
+                        'agent' => Crypt::encryptString((string) request()?->userAgent()),
+                    ],
+                        now()->addMinutes($this->downloadUrlLiftTime)
+                    );
+
+            case 's3':
+                return $this->generateUrlFor($mediaFile);
             default:
                 return '';
         }

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Ticketing\Http\Controllers\Admin\TicketApprovalController;
-use Modules\Ticketing\Http\Controllers\Api\TicketAttachmentController;
 use Modules\Ticketing\Http\Controllers\Api\TicketController;
 use Modules\Ticketing\Http\Middleware\EnsureUserIsAdmin;
 
@@ -25,7 +24,6 @@ Route::middleware(['auth'])->prefix('api/v1')->name('api.')->group(function () {
         ->middleware('throttle:ticket-creation')
         ->name('tickets.store');
     Route::get('tickets/{ticket}', [TicketController::class, 'show'])->name('tickets.show');
-    Route::get('tickets/{ticket}/attachment', TicketAttachmentController::class)->name('tickets.attachment');
 
     Route::middleware(EnsureUserIsAdmin::class)->prefix('admin')->name('admin.')->group(function () {
         Route::get('tickets', [TicketApprovalController::class, 'index'])->name('tickets.index');

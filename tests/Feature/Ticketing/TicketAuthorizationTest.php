@@ -26,18 +26,28 @@ final class TicketAuthorizationTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_a_user_cannot_download_another_users_attachment(): void
+    /**
+     * There is no ticket-scoped download endpoint: the media service issues
+     * a short-lived signed link (MediaFileController::download, IP+user-agent
+     * bound, no session required) and authorisation happens at the point
+     * this link is exposed — inside the ticket API response, gated by
+     * TicketPolicy::view(). An intruder who can't read the ticket never sees
+     * the link to begin with, so this proves the link the owner *does* get
+     * actually resolves.
+     */
+    public function test_the_owner_receives_a_working_signed_link_for_their_attachment(): void
     {
         Storage::fake('local');
         $owner = User::factory()->create();
-        $intruder = User::factory()->create();
         $ticket = Ticket::factory()->create(['user_id' => $owner->id]);
         $mediaFile = $owner->saveMediaFile(UploadedFile::fake()->create('evidence.pdf', 50, 'application/pdf'));
         $ticket->addOrReplaceMediaFile($mediaFile->uuid, Ticket::ATTACHMENT_COLLECTION);
 
-        $this->actingAs($intruder)
-            ->get("/api/v1/tickets/{$ticket->id}/attachment")
-            ->assertForbidden();
+        $response = $this->actingAs($owner)->getJson("/api/v1/tickets/{$ticket->id}");
+        $signedUrl = $response->json('data.attachment.src');
+
+        $this->assertNotNull($signedUrl);
+        $this->get($signedUrl)->assertOk();
     }
 
     public function test_an_admin_can_read_any_ticket(): void

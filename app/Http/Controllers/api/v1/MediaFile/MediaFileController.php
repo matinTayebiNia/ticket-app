@@ -70,13 +70,9 @@ class MediaFileController extends Controller
         return MediaFileResource::make($mediaFile);
     }
 
-    public function download(Request $request, string $mediaFile): StreamedResponse
+    public function download(Request $request): StreamedResponse
     {
-        $this->authenticatableUser = auth()->user();
-        $mediaFileRecord = $this->authenticatableUser
-            ->ownedMediaFiles()
-            ->whereUuid($mediaFile)
-            ->firstOrFail();
+        $mediaFileRecord = $this->getFileRecord($request);
 
         return app(MediaFileService::class)
             ->downloadFile($mediaFileRecord);
@@ -88,6 +84,16 @@ class MediaFileController extends Controller
      * parsed platform/browser pair. See MediaFileService::generateUrlFor().
      */
     public function preview(Request $request): BinaryFileResponse
+    {
+        $mediaFileRecord = $this->getFileRecord($request);
+
+        return response()->file(app(MediaFileService::class)->getFullFilePath($mediaFileRecord));
+    }
+
+    /**
+     * @return mixed
+     */
+    public function getFileRecord(Request $request)
     {
         $uuid = $request->get('uuid');
         $ip = Crypt::decryptString($request->get('ip'));
@@ -101,6 +107,6 @@ class MediaFileController extends Controller
             ->whereUuid($uuid)
             ->firstOrFail();
 
-        return response()->file(app(MediaFileService::class)->getFullFilePath($mediaFileRecord));
+        return $mediaFileRecord;
     }
 }

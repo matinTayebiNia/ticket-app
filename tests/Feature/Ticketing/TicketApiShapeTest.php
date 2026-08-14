@@ -33,7 +33,7 @@ final class TicketApiShapeTest extends TestCase
         $response->assertOk();
         $response->assertJsonStructure([
             'data' => [
-                '*' => ['id', 'tracking_code', 'title', 'description', 'status', 'display_status', 'current_step_order', 'attachment_download_url', 'created_at'],
+                '*' => ['id', 'tracking_code', 'title', 'description', 'status', 'display_status', 'current_step_order', 'created_at'],
             ],
             'links' => ['first', 'last', 'prev', 'next'],
             'meta' => ['current_page', 'per_page', 'total'],
@@ -63,7 +63,7 @@ final class TicketApiShapeTest extends TestCase
         $response->assertJsonStructure([
             'data' => [
                 'id', 'tracking_code', 'title', 'description', 'status', 'display_status',
-                'current_step_order', 'rejected_at_step_name', 'attachment_download_url',
+                'current_step_order', 'rejected_at_step_name', 'attachment',
                 'user' => ['id', 'name', 'email'],
                 'logs',
                 'created_at',

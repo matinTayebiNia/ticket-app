@@ -27,6 +27,7 @@ class MediaFileResource extends JsonResource
             'size' => $mediaFile->size,
             'order' => $mediaFile->order,
             'src' => $mediaFile->preview_link,
+            'download_url' => $mediaFile->download_link,
             'is_external' => config('filesystems.disks.'.$mediaFile->disk.'.driver') !== 'local',
         ];
     }

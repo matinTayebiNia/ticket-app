@@ -28,7 +28,7 @@ final class TicketLogResource extends JsonResource
             'from_status' => $this->from_status?->value,
             'to_status' => $this->to_status?->value,
             'reason' => $this->reason,
-            'occurred_at' => $this->occurred_at->toIso8601String(),
+            'occurred_at' => $this->occurred_at->toDateTimeString(),
         ];
     }
 }

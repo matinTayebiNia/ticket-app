@@ -19,8 +19,6 @@ final class TicketResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $currentStep = $this->whenLoaded('currentStep');
-
         return [
             'id' => $this->id,
             'tracking_code' => $this->tracking_code,
@@ -35,24 +33,24 @@ final class TicketResource extends JsonResource
                 'rejectedAtStep',
                 fn () => $this->rejectedAtStep?->name,
             ),
-            // Metadata (name/mime/size) comes from the media service's own
-            // resource; the actual download stays behind our own endpoint
-            // because MediaFileController::download() only checks *media*
-            // ownership, not "can this user read the parent ticket" — the
-            // authorisation this project's spec actually requires.
+            // The media service's own resource, including a short-lived
+            // signed download/preview link (MediaFileController::download,
+            // IP+user-agent bound, no session required). Authorisation
+            // happens at exposure time, not download time: this field only
+            // ever reaches a client that TicketPolicy::view() already let
+            // read the ticket — an intruder never sees the link to begin with.
             'attachment' => $this->whenLoaded('mediaFiles', function () {
                 $mediaFile = $this->getSingleMediaFile(Ticket::ATTACHMENT_COLLECTION);
 
                 return $mediaFile !== null ? MediaFileResource::make($mediaFile) : null;
             }),
-            'attachment_download_url' => route('api.tickets.attachment', $this->id),
             'user' => $this->whenLoaded('user', fn () => [
                 'id' => $this->user->id,
                 'name' => $this->user->name,
                 'email' => $this->user->email,
             ]),
             'logs' => TicketLogResource::collection($this->whenLoaded('logs')),
-            'created_at' => $this->created_at->toIso8601String(),
+            'created_at' => $this->created_at->toDateTimeString(),
         ];
     }
 

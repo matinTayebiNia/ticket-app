@@ -27,10 +27,10 @@ Route::middleware('web')->group(function () {
         ->controller(MediaFileController::class)
         ->group(function () {
             Route::get('preview', 'preview')->name('preview')->middleware('signed');
+            Route::get('download', 'download')->name('download')->middleware('signed');
 
             Route::middleware('auth')->group(function () {
                 Route::post('', 'store')->name('store');
-                Route::get('{mediaFile}', 'download')->name('download');
                 Route::post('create-upload-url', 'createUploadUrl')->name('create-upload-url');
                 Route::post('upload-done', 'uploadDone')->name('upload-done');
             });
