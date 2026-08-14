@@ -62,4 +62,14 @@ class TicketLog extends Model
     {
         return $this->belongsTo(ApprovalStep::class);
     }
+
+    /**
+     * Safe to call after the caller already holds the ticket's row lock
+     * (every Action does) — that lock serialises writers, so no two callers
+     * can compute the same next sequence concurrently.
+     */
+    public static function nextSequenceFor(int $ticketId): int
+    {
+        return (int) static::query()->where('ticket_id', $ticketId)->max('sequence') + 1;
+    }
 }

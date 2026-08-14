@@ -6,6 +6,7 @@ use App\Contracts\OwnsMediaFiles;
 use App\Exceptions\Addon\DBException;
 use App\Models\MediaFile;
 use Exception;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
@@ -13,7 +14,6 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
-use Illuminate\Support\Str;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\Mime\MimeTypes;
@@ -89,7 +89,7 @@ class MediaFileService
 
             DB::rollBack();
             Storage::disk($this->disk)->deleteDirectory($generatedFilePath);
-            throw new RuntimeException();
+            throw new RuntimeException;
         } catch (QueryException $exception) {
             DB::rollBack();
             throw DBException::throw($exception);
@@ -127,7 +127,7 @@ class MediaFileService
 
             DB::rollBack();
             Storage::disk($this->disk)->deleteDirectory($generatedFilePath);
-            throw new RuntimeException();
+            throw new RuntimeException;
         } catch (QueryException $exception) {
             DB::rollBack();
             throw DBException::throw($exception);
@@ -151,10 +151,10 @@ class MediaFileService
                 return true;
             }
             DB::rollBack();
-            throw new RuntimeException();
+            throw new RuntimeException;
         } catch (QueryException $exception) {
             DB::rollBack();
-            throw new RuntimeException();
+            throw new RuntimeException;
         }
 
     }
@@ -175,13 +175,13 @@ class MediaFileService
     private function appendExtension(string $file, ?string $extension): string
     {
         return $extension
-            ? $file . '.' . $extension
+            ? $file.'.'.$extension
             : $file;
     }
 
     public function generateFilePath(int $mediaFileId, ...$extras): string
     {
-        $filePath = $this->basePath . '/' . $mediaFileId;
+        $filePath = $this->basePath.'/'.$mediaFileId;
 
         foreach ($extras as $extra) {
             $filePath .= "/$extra";
@@ -198,22 +198,21 @@ class MediaFileService
     protected function ensureDiskExists(string $diskName): void
     {
         if (is_null(config("filesystems.disks.{$diskName}"))) {
-            throw new RuntimeException('no disk found with name ' . $diskName);
+            throw new RuntimeException('no disk found with name '.$diskName);
         }
     }
 
     public function generateUrlFor(MediaFile $mediaFile): string
     {
-        switch (config('filesystems.disks.' . $mediaFile->disk . '.driver')) {
+        switch (config('filesystems.disks.'.$mediaFile->disk.'.driver')) {
             case 'local':
                 $isPrivate = $this->diskIsPrivate($mediaFile->disk);
                 $filePath = $this->generateFilePath(
                     $mediaFile->id,
                     $mediaFile->file_name
                 );
-                $agent = new Agent();
 
-                return !$isPrivate
+                return ! $isPrivate
                     ? Storage::disk($mediaFile->disk)
                         ->url($filePath)
                     : URL::signedRoute(
@@ -221,8 +220,10 @@ class MediaFileService
                         [
                             'uuid' => $mediaFile->uuid,
                             'ip' => Crypt::encryptString(request()?->ip()),
-                            'platform' => $agent->platform(),
-                            'browser' => $agent->browser(),
+                            // jenssegers/agent is not installed in this project;
+                            // the raw user agent string is a sufficient binding
+                            // factor alongside the signed URL and IP check.
+                            'agent' => Crypt::encryptString((string) request()?->userAgent()),
                         ],
                         now()->addMinutes()
                     );
@@ -232,12 +233,13 @@ class MediaFileService
                 $client = $disk->getClient();
 
                 $command = $client->getCommand('GetObject', [
-                    'Bucket' => config('filesystems.disks.' . $mediaFile->disk . '.bucket'),
+                    'Bucket' => config('filesystems.disks.'.$mediaFile->disk.'.bucket'),
                     'Key' => $this->generateFilePath($mediaFile->id, $mediaFile->file_name),
                 ]);
 
                 $request = $client->createPresignedRequest($command, now()->addMinutes(30));
-                return (string)$request->getUri();
+
+                return (string) $request->getUri();
 
             default:
                 return '';
@@ -264,7 +266,7 @@ class MediaFileService
             ->toString();
     }
 
-    private function getLocalFilesystem(): \Illuminate\Contracts\Filesystem\Filesystem
+    private function getLocalFilesystem(): Filesystem
     {
         return Storage::disk('local');
     }
@@ -293,12 +295,12 @@ class MediaFileService
             $client = $disk->getClient();
 
             $command = $client->getCommand('PutObject', [
-                'Bucket' => config('filesystems.disks.' . $this->disk . '.bucket'),
+                'Bucket' => config('filesystems.disks.'.$this->disk.'.bucket'),
                 'Key' => $generatedFilePath,
             ]);
 
             $request = $client->createPresignedRequest($command, $expiresAt);
-            $url = (string)$request->getUri();
+            $url = (string) $request->getUri();
 
             DB::commit();
         } catch (QueryException $exception) {
@@ -316,7 +318,7 @@ class MediaFileService
 
         $path = $this->generateFilePath($mediaFile->id, $mediaFile->file_name);
         $size = $disk->size($path);
-        if (!$disk->exists($path) || $size <= 0) {
+        if (! $disk->exists($path) || $size <= 0) {
             return null;
         }
 

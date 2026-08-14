@@ -6,29 +6,29 @@ use Symfony\Component\HttpFoundation\Response as ResponseAlias;
 
 enum ExceptionCode: int
 {
-    //rare status codes
+    // rare status codes
     case MethodNotAllowedHttpException = 10001;
     case ValidationException = 10002;
     case GenericTooManyRequestsException = 10003;
 
-    //401
+    // 401
     case AuthenticationException = 1;
     case GenericUnauthorizedException = 2;
 
-    //404
+    // 404
     case GenericNotFoundException = 1000;
     case ModelNotFoundException = 1001;
 
-    //500
+    // 500
     case DatabaseException = 2000;
     case ExternalApiException = 2001;
     case GenericInternalServerError = 2003;
 
-    //400
+    // 400
     case GenericBadRequestException = 3000;
     case HttpException = 3001;
 
-    //403
+    // 403
     case GenericForbiddenException = 4000;
 
     public function getDescription(): string

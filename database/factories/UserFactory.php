@@ -31,6 +31,9 @@ class UserFactory extends Factory
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
+            // Explicit, not left to the DB column default: a factory-built
+            // model must be fully populated in memory, not just on re-fetch.
+            'role' => UserRole::User,
         ];
     }
 

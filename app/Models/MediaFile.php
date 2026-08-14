@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-
 use App\Services\MediaFile\MediaFileCollection;
 use App\Services\MediaFile\MediaFileService;
 use App\Traits\HasUuid;

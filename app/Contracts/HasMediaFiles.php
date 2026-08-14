@@ -41,10 +41,10 @@ interface HasMediaFiles
     public function registerMediaFileCollections(): void;
 
     public function addFakeMediaFile(
-        string             $collection,
+        string $collection,
         MediaFileFakeTypes $fileFakeTypes,
-        OwnsMediaFiles     $owner,
-        int                $count = 1,
+        OwnsMediaFiles $owner,
+        int $count = 1,
     ): void;
 
     public function findMediaFileCollection(string $collection, ?MediaFileCollectionTypes $collectionType = null): MediaFileCollection;

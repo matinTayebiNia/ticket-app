@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Modules\Ticketing\Domain\Enums\TicketStatus;
 
 return new class extends Migration
 {
@@ -21,7 +22,7 @@ return new class extends Migration
 
             $table->string('title');
             $table->text('description');
-            $table->string('status');
+            $table->string('status')->default(TicketStatus::Pending->value);
 
             // Projection of ticket_logs: the step order awaiting action. Reconstructible
             // at any time via `ticketing:rebuild-projections` — see Modules/Ticketing/Console.

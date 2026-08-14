@@ -20,7 +20,7 @@ trait InteractsWithMediaFiles
 
     public static function bootInteractsWithMediaFiles(): void
     {
-//        static::addGlobalScope(WithMediaFiles::class);
+        //        static::addGlobalScope(WithMediaFiles::class);
     }
 
     public function initializeInteractsWithMediaFiles(): void
@@ -109,7 +109,7 @@ trait InteractsWithMediaFiles
             ->detachMedia();
     }
 
-    //TODO :query optimizations
+    // TODO :query optimizations
     public function getMediaFiles(string $collection)
     {
 
@@ -184,7 +184,6 @@ trait InteractsWithMediaFiles
             $mediaFile = $owner->saveMediaFile(
                 UploadedFile::fake()->createWithContent((fake()->userName()).'.'.$fileFakeTypes->value, $file)
             );
-
 
             $mediaFile->update([
                 'model_id' => $this->id,
