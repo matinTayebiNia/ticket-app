@@ -1,31 +1,17 @@
 <script setup lang="ts">
 withDefaults(defineProps<{ count?: number; label?: string }>(), { count: 6, label: 'در حال بارگذاری…' });
 
-const widths = ['82%', '64%', '74%', '58%', '70%', '66%', '60%', '76%'];
+const widths = ['max-w-[82%]', 'max-w-[64%]', 'max-w-[74%]', 'max-w-[58%]', 'max-w-[70%]', 'max-w-[66%]', 'max-w-[60%]', 'max-w-[76%]'];
 </script>
 
 <template>
-    <div aria-busy="true" aria-live="polite" style="background: #fff; border: 1px solid oklch(0.9 0.006 260); border-radius: 12px; overflow: hidden">
-        <div v-for="i in count" :key="i" style="display: flex; gap: 20px; align-items: center; padding: 16px 18px; border-bottom: 1px solid oklch(0.94 0.004 260)">
-            <div style="width: 96px; height: 12px; border-radius: 6px; background: oklch(0.93 0.005 260); animation: sk 1.5s ease-in-out infinite" />
-            <div :style="{ flex: 1, height: '12px', borderRadius: '6px', background: 'oklch(0.93 0.005 260)', animation: 'sk 1.5s ease-in-out infinite', maxWidth: widths[(i - 1) % widths.length] }" />
-            <div style="width: 132px; height: 22px; border-radius: 999px; background: oklch(0.93 0.005 260); animation: sk 1.5s ease-in-out infinite" />
-            <div style="width: 78px; height: 12px; border-radius: 6px; background: oklch(0.93 0.005 260); animation: sk 1.5s ease-in-out infinite" />
+    <div aria-busy="true" aria-live="polite" class="list-card">
+        <div v-for="i in count" :key="i" class="flex items-center gap-5 border-b border-[oklch(0.94_0.004_260)] px-[18px] py-4">
+            <div class="skeleton-bar h-3 w-24" />
+            <div class="skeleton-bar h-3 flex-1" :class="widths[(i - 1) % widths.length]" />
+            <div class="skeleton-bar h-[22px] w-[132px] rounded-full" />
+            <div class="skeleton-bar h-3 w-[78px]" />
         </div>
-        <p style="margin: 0; padding: 12px 18px; font-size: 12px; color: oklch(0.54 0.015 260)">{{ label }}</p>
+        <p class="m-0 px-[18px] py-3 text-xs text-muted">{{ label }}</p>
     </div>
 </template>
-
-<style scoped>
-@keyframes sk {
-    0% {
-        opacity: 0.5;
-    }
-    50% {
-        opacity: 1;
-    }
-    100% {
-        opacity: 0.5;
-    }
-}
-</style>

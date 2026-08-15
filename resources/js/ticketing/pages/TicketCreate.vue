@@ -73,20 +73,20 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-    <section style="max-width: 720px">
-        <div style="margin-bottom: 20px">
-            <h1 style="margin: 0; font-size: 20px; font-weight: 700">ثبت تیکت جدید</h1>
-            <p style="margin: 4px 0 0; font-size: 13px; color: oklch(0.54 0.015 260)">پس از ثبت، تیکت وارد نخستین مرحلهٔ گردش تأیید می‌شود و کد رهگیری دریافت می‌کند.</p>
+    <section class="max-w-[720px]">
+        <div class="mb-5">
+            <h1 class="m-0 text-xl font-bold">ثبت تیکت جدید</h1>
+            <p class="mt-1 text-[13px] text-muted">پس از ثبت، تیکت وارد نخستین مرحلهٔ گردش تأیید می‌شود و کد رهگیری دریافت می‌کند.</p>
         </div>
 
-        <div v-if="generalError" role="alert" style="display: flex; gap: 10px; align-items: flex-start; padding: 11px 13px; margin-bottom: 16px; border-radius: 9px; background: oklch(0.965 0.022 25); border: 1px solid oklch(0.88 0.05 25)">
-            <span aria-hidden="true" style="color: oklch(0.5 0.16 25); font-weight: 700">✕</span>
-            <div style="font-size: 13px; color: oklch(0.44 0.13 25)">{{ generalError }}</div>
+        <div v-if="generalError" role="alert" class="mb-4 flex items-start gap-2.5 rounded-[9px] border border-tone-red-bd bg-tone-red-bg px-[13px] py-[11px]">
+            <span aria-hidden="true" class="font-bold text-danger">✕</span>
+            <div class="text-[13px] text-tone-red-fg">{{ generalError }}</div>
         </div>
 
-        <form style="background: #fff; border: 1px solid oklch(0.9 0.006 260); border-radius: 12px; padding: 24px; display: grid; gap: 22px" @submit.prevent="submit">
+        <form class="grid gap-[22px] rounded-xl border border-card-border bg-white p-6" @submit.prevent="submit">
             <div>
-                <label for="t-title" style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px">عنوان <span style="color: oklch(0.5 0.16 25)">*</span></label>
+                <label for="t-title" class="field-label">عنوان <span class="text-danger">*</span></label>
                 <input
                     id="t-title"
                     v-model="title"
@@ -94,13 +94,14 @@ async function submit(): Promise<void> {
                     :aria-invalid="!!fieldError('title')"
                     aria-describedby="t-title-err"
                     placeholder="مثلاً: اختلال در چاپگر شبکه طبقه سوم"
-                    :style="{ width: '100%', padding: '10px 12px', borderRadius: '8px', background: '#fff', border: `1px solid ${fieldError('title') ? 'oklch(0.72 0.14 25)' : 'oklch(0.86 0.008 260)'}` }"
+                    class="field-input"
+                    :class="fieldError('title') ? 'border-danger' : ''"
                 />
-                <p v-if="fieldError('title')" id="t-title-err" style="margin: 6px 0 0; font-size: 12.5px; color: oklch(0.47 0.15 25)">{{ fieldError('title') }}</p>
+                <p v-if="fieldError('title')" id="t-title-err" class="field-error">{{ fieldError('title') }}</p>
             </div>
 
             <div>
-                <label for="t-desc" style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px">توضیحات <span style="color: oklch(0.5 0.16 25)">*</span></label>
+                <label for="t-desc" class="field-label">توضیحات <span class="text-danger">*</span></label>
                 <textarea
                     id="t-desc"
                     v-model="description"
@@ -108,45 +109,47 @@ async function submit(): Promise<void> {
                     :aria-invalid="!!fieldError('description')"
                     aria-describedby="t-desc-err"
                     placeholder="شرح مشکل، محل دقیق و اقدام‌های انجام‌شده را بنویسید."
-                    :style="{ width: '100%', padding: '10px 12px', borderRadius: '8px', background: '#fff', resize: 'vertical', lineHeight: 1.8, border: `1px solid ${fieldError('description') ? 'oklch(0.72 0.14 25)' : 'oklch(0.86 0.008 260)'}` }"
+                    class="field-input resize-y leading-[1.8]"
+                    :class="fieldError('description') ? 'border-danger' : ''"
                 />
-                <p v-if="fieldError('description')" id="t-desc-err" style="margin: 6px 0 0; font-size: 12.5px; color: oklch(0.47 0.15 25)">{{ fieldError('description') }}</p>
+                <p v-if="fieldError('description')" id="t-desc-err" class="field-error">{{ fieldError('description') }}</p>
             </div>
 
             <div>
-                <span style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px">پیوست <span style="color: oklch(0.5 0.16 25)">*</span></span>
+                <span class="field-label">پیوست <span class="text-danger">*</span></span>
 
-                <div v-if="file" style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid oklch(0.9 0.006 260); border-radius: 10px; background: oklch(0.985 0.002 260)">
-                    <span aria-hidden="true" style="width: 30px; height: 34px; border-radius: 5px; background: oklch(0.94 0.01 255); border: 1px solid oklch(0.88 0.02 255); flex: none; display: inline-block"></span>
-                    <span style="min-width: 0">
-                        <span style="display: block; font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ file.name }}</span>
-                        <span style="display: block; font-size: 12px; color: oklch(0.54 0.015 260)">{{ file.type || 'فایل' }} · {{ fileSizeLabel }}</span>
+                <div v-if="file" class="attachment-card">
+                    <span aria-hidden="true" class="attachment-icon"></span>
+                    <span class="min-w-0">
+                        <span class="block truncate text-[13px] font-medium">{{ file.name }}</span>
+                        <span class="block text-xs text-muted">{{ file.type || 'فایل' }} · {{ fileSizeLabel }}</span>
                     </span>
-                    <button type="button" aria-label="حذف پیوست" style="margin-inline-start: auto; padding: 6px 12px; border-radius: 7px; border: 1px solid oklch(0.88 0.008 260); background: #fff; cursor: pointer; font-size: 12.5px" @click="removeFile">حذف</button>
+                    <button type="button" aria-label="حذف پیوست" class="ms-auto cursor-pointer rounded-[7px] border border-[oklch(0.88_0.008_260)] bg-white px-3 py-1.5 text-[12.5px]" @click="removeFile">حذف</button>
                 </div>
                 <div
                     v-else
-                    :style="{ border: `1.5px dashed ${dragOver ? 'oklch(0.6 0.12 255)' : 'oklch(0.86 0.01 260)'}`, background: dragOver ? 'oklch(0.975 0.018 255)' : 'oklch(0.99 0.002 260)', borderRadius: '10px', padding: '26px 20px', textAlign: 'center' }"
+                    class="rounded-[10px] border-[1.5px] border-dashed px-5 py-[26px] text-center"
+                    :class="dragOver ? 'border-accent bg-accent-soft' : 'border-input-border bg-surface'"
                     @dragover="onDragOver"
                     @dragleave="onDragLeave"
                     @drop="onDrop"
                 >
-                    <div aria-hidden="true" style="width: 32px; height: 32px; border-radius: 8px; background: #fff; border: 1px solid oklch(0.9 0.006 260); margin: 0 auto 12px"></div>
-                    <p style="margin: 0; font-size: 13.5px; font-weight: 500">فایل را اینجا رها کنید</p>
-                    <p style="margin: 4px 0 12px; font-size: 12.5px; color: oklch(0.54 0.015 260)">فقط PDF یا تصویر (JPG، PNG، WebP) — حداکثر ۱۰ مگابایت — یک فایل</p>
-                    <label style="display: inline-block; padding: 8px 16px; border-radius: 8px; border: 1px solid oklch(0.86 0.008 260); background: #fff; cursor: pointer; font-size: 13px; font-weight: 500">
+                    <div aria-hidden="true" class="mx-auto mb-3 h-8 w-8 rounded-lg border border-card-border bg-white"></div>
+                    <p class="m-0 text-[13.5px] font-medium">فایل را اینجا رها کنید</p>
+                    <p class="mb-3 mt-1 text-[12.5px] text-muted">فقط PDF یا تصویر (JPG، PNG، WebP) — حداکثر ۱۰ مگابایت — یک فایل</p>
+                    <label class="inline-block cursor-pointer rounded-lg border border-input-border bg-white px-4 py-2 text-[13px] font-medium">
                         انتخاب فایل
-                        <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)" @change="onPick" />
+                        <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="sr-only" @change="onPick" />
                     </label>
                 </div>
-                <p v-if="fieldError('attachment_uuid')" style="margin: 6px 0 0; font-size: 12.5px; color: oklch(0.47 0.15 25)">{{ fieldError('attachment_uuid') }}</p>
+                <p v-if="fieldError('attachment_uuid')" class="field-error">{{ fieldError('attachment_uuid') }}</p>
             </div>
 
-            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-top: 4px; border-top: 1px solid oklch(0.945 0.004 260)">
-                <button type="submit" :disabled="submitting" style="margin-top: 16px; padding: 10px 18px; border-radius: 8px; border: 1px solid oklch(0.47 0.13 255); background: oklch(0.52 0.13 255); color: #fff; font-weight: 600; cursor: pointer">
+            <div class="flex flex-wrap items-center gap-2 border-t border-[oklch(0.945_0.004_260)] pt-1">
+                <button type="submit" :disabled="submitting" class="btn-primary mt-4">
                     {{ submitting ? 'در حال ثبت…' : 'ثبت تیکت' }}
                 </button>
-                <a href="/tickets" style="margin-top: 16px; padding: 10px 16px; border-radius: 8px; border: 1px solid oklch(0.86 0.008 260); background: #fff; text-decoration: none; color: inherit">انصراف</a>
+                <a href="/tickets" class="btn-ghost mt-4 no-underline">انصراف</a>
             </div>
         </form>
     </section>

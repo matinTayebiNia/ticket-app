@@ -1,51 +1,45 @@
 /**
  * Design tokens ported from the approved UI mockup (tmp/ui/ui.dc.html).
- * Colors are OKLCH, matching the mockup exactly — this is the single
- * source of truth other components pull from, so the palette only ever
- * changes in one place.
+ * Colors are OKLCH, matching the mockup exactly. The actual OKLCH values
+ * live in `tailwind.config.js` (theme.extend.colors) — this file's job is
+ * to be the single place that maps a semantic "kind" (tone/pill/status/log
+ * action) to the literal Tailwind class string that applies it, so that
+ * mapping only ever changes in one place. Tailwind's JIT content scanner
+ * needs whole class names as literal text, so these are static lookup
+ * tables, not interpolated strings.
  */
-
-export const ACC = 'oklch(0.52 0.13 255)';
-export const ACC_HOVER = 'oklch(0.42 0.13 255)';
-export const MUTED = 'oklch(0.54 0.015 260)';
-export const TXT = 'oklch(0.26 0.012 260)';
-export const PAGE_BG = 'oklch(0.985 0.002 260)';
-export const CARD_BORDER = 'oklch(0.9 0.006 260)';
-export const INPUT_BORDER = 'oklch(0.86 0.008 260)';
-export const DANGER = 'oklch(0.5 0.16 25)';
 
 export type ToneKind = 'amber' | 'green' | 'red' | 'neutral';
 
-export interface Tone {
-    fg: string;
-    bg: string;
-    bd: string;
-}
-
-const TONES: Record<ToneKind, { fg: string; bg: string; bd: string; sfg: string; sbg: string; sbd: string }> = {
-    amber: { fg: 'oklch(0.42 0.09 70)', bg: 'oklch(0.965 0.035 85)', bd: 'oklch(0.86 0.07 80)', sfg: '#fff', sbg: 'oklch(0.6 0.11 70)', sbd: 'oklch(0.53 0.11 70)' },
-    green: { fg: 'oklch(0.4 0.09 155)', bg: 'oklch(0.96 0.03 155)', bd: 'oklch(0.86 0.06 155)', sfg: '#fff', sbg: 'oklch(0.48 0.11 155)', sbd: 'oklch(0.42 0.11 155)' },
-    red: { fg: 'oklch(0.44 0.13 25)', bg: 'oklch(0.965 0.022 25)', bd: 'oklch(0.87 0.05 25)', sfg: '#fff', sbg: 'oklch(0.52 0.16 25)', sbd: 'oklch(0.46 0.16 25)' },
-    neutral: { fg: 'oklch(0.42 0.012 260)', bg: 'oklch(0.96 0.005 260)', bd: 'oklch(0.9 0.006 260)', sfg: '#fff', sbg: 'oklch(0.42 0.012 260)', sbd: 'oklch(0.36 0.012 260)' },
+const TONE_CLASSES: Record<ToneKind, string> = {
+    amber: 'bg-tone-amber-bg text-tone-amber-fg border-tone-amber-bd',
+    green: 'bg-tone-green-bg text-tone-green-fg border-tone-green-bd',
+    red: 'bg-tone-red-bg text-tone-red-fg border-tone-red-bd',
+    neutral: 'bg-tone-neutral-bg text-tone-neutral-fg border-tone-neutral-bd',
 };
 
-export function tone(kind: ToneKind, solid = false): Tone {
-    const t = TONES[kind];
-    return solid ? { fg: t.sfg, bg: t.sbg, bd: t.sbd } : { fg: t.fg, bg: t.bg, bd: t.bd };
+const TONE_CLASSES_SOLID: Record<ToneKind, string> = {
+    amber: 'bg-tone-amber-solid-bg text-tone-amber-solid-fg border-tone-amber-solid-bd',
+    green: 'bg-tone-green-solid-bg text-tone-green-solid-fg border-tone-green-solid-bd',
+    red: 'bg-tone-red-solid-bg text-tone-red-solid-fg border-tone-red-solid-bd',
+    neutral: 'bg-tone-neutral-solid-bg text-tone-neutral-solid-fg border-tone-neutral-solid-bd',
+};
+
+/** Border + background + text color classes for a tone. Pair with `.badge` or a border-carrying utility class for shape. */
+export function tone(kind: ToneKind, solid = false): string {
+    return solid ? TONE_CLASSES_SOLID[kind] : TONE_CLASSES[kind];
 }
 
-/** Matches the button-group "selected pill" look used for nav/filters. */
-export function pill(on: boolean): Tone & { fw: string } {
+/** Matches the button-group "selected pill" look used for nav/filters. Pair with `.nav-pill` / `.filter-pill` for shape. */
+export function pill(on: boolean): string {
     return on
-        ? { bg: 'oklch(0.955 0.025 255)', fg: 'oklch(0.38 0.11 255)', bd: 'oklch(0.85 0.05 255)', fw: '600' }
-        : { bg: '#fff', fg: 'oklch(0.4 0.012 260)', bd: 'oklch(0.9 0.006 260)', fw: '400' };
+        ? 'bg-accent-soft text-accent-soft-fg border-accent-soft-border font-semibold'
+        : 'bg-white text-ink border-card-border font-normal';
 }
 
 /** Matches the segmented-control "selected chip" look used for view toggles. */
-export function chip(on: boolean): { bg: string; fg: string; fw: string; sh: string } {
-    return on
-        ? { bg: '#fff', fg: TXT, fw: '600', sh: '0 1px 2px oklch(0.3 0.02 260 / 0.12)' }
-        : { bg: 'transparent', fg: MUTED, fw: '400', sh: 'none' };
+export function chip(on: boolean): string {
+    return on ? 'bg-white text-txt font-semibold shadow-sm' : 'bg-transparent text-muted font-normal';
 }
 
 export type TicketStatusValue = 'pending' | 'dispatching' | 'dispatched' | 'rejected' | 'dispatch_failed';
@@ -63,10 +57,10 @@ const STATUS_MAP: Record<TicketStatusValue, { label: string; kind: ToneKind; gly
  * status column level-agnostic (CLAUDE.md §4.6), the presentation layer
  * composes the informative label.
  */
-export function statusView(status: TicketStatusValue, stepName?: string | null): Tone & { label: string; glyph: string } {
+export function statusView(status: TicketStatusValue, stepName?: string | null): { label: string; glyph: string; classes: string } {
     const meta = STATUS_MAP[status] ?? STATUS_MAP.pending;
     const label = stepName ? `${meta.label} — ${stepName}` : meta.label;
-    return { label, glyph: meta.glyph, ...tone(meta.kind) };
+    return { label, glyph: meta.glyph, classes: tone(meta.kind) };
 }
 
 export type LogActionValue = 'created' | 'approved' | 'rejected' | 'dispatch_queued' | 'dispatch_succeeded' | 'dispatch_failed';
@@ -80,9 +74,9 @@ const LOG_ACTION_MAP: Record<LogActionValue, { label: string; kind: ToneKind; gl
     dispatch_failed: { label: 'ناموفق', kind: 'red', glyph: '!' },
 };
 
-export function logActionView(action: LogActionValue): Tone & { label: string; glyph: string } {
+export function logActionView(action: LogActionValue): { label: string; glyph: string; classes: string } {
     const meta = LOG_ACTION_MAP[action] ?? LOG_ACTION_MAP.created;
-    return { label: meta.label, glyph: meta.glyph, ...tone(meta.kind) };
+    return { label: meta.label, glyph: meta.glyph, classes: tone(meta.kind) };
 }
 
 /** Persian digit formatting, matching the mockup's `fa()` helper. */

@@ -1,6 +1,7 @@
 /.phpunit.cache
 /node_modules
 /tmp
+/todo
 /public/build
 /public/hot
 /public/storage
@@ -23,3 +24,9 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+
+**/caddy
+frankenphp
+frankenphp-worker.php
+rr
+.rr.yaml

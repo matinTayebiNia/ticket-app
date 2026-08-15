@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { tone } from '../design/tokens';
 
 const props = withDefaults(
     defineProps<{
@@ -11,44 +12,23 @@ const props = withDefaults(
     { padding: '44px 32px' },
 );
 
-const iconStyle = computed(() =>
-    props.kind === 'error'
-        ? { bg: 'oklch(0.965 0.022 25)', bd: 'oklch(0.88 0.05 25)', fg: 'oklch(0.5 0.16 25)', glyph: '✕' }
-        : { bg: 'oklch(0.96 0.01 260)', bd: 'oklch(0.9 0.006 260)', fg: 'oklch(0.5 0.015 260)', glyph: '' },
-);
+const glyph = computed(() => (props.kind === 'error' ? '✕' : ''));
+const toneClasses = computed(() => tone(props.kind === 'error' ? 'red' : 'neutral'));
 </script>
 
 <template>
     <div
         :role="kind === 'error' ? 'alert' : undefined"
-        :style="{
-            background: '#fff',
-            border: `1px solid ${kind === 'error' ? 'oklch(0.88 0.05 25)' : 'oklch(0.9 0.006 260)'}`,
-            borderRadius: '12px',
-            padding,
-            textAlign: 'center',
-        }"
+        class="rounded-xl border bg-white text-center"
+        :class="kind === 'error' ? 'border-tone-red-bd' : 'border-card-border'"
+        :style="{ padding }"
     >
-        <div
-            aria-hidden="true"
-            :style="{
-                width: '34px',
-                height: '34px',
-                borderRadius: '9px',
-                background: iconStyle.bg,
-                border: `1px solid ${iconStyle.bd}`,
-                color: iconStyle.fg,
-                display: 'grid',
-                placeItems: 'center',
-                margin: '0 auto 14px',
-                fontWeight: 700,
-            }"
-        >
-            {{ iconStyle.glyph }}
+        <div aria-hidden="true" class="mx-auto mb-3.5 grid h-[34px] w-[34px] place-items-center rounded-[9px] border font-bold" :class="toneClasses">
+            {{ glyph }}
         </div>
-        <h2 style="margin: 0; font-size: 15px; font-weight: 600">{{ title }}</h2>
-        <p v-if="body" style="margin: 6px auto 16px; max-width: 430px; font-size: 13px; color: oklch(0.54 0.015 260)">{{ body }}</p>
-        <div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px">
+        <h2 class="m-0 text-[15px] font-semibold">{{ title }}</h2>
+        <p v-if="body" class="mx-auto mb-4 mt-1.5 max-w-[430px] text-[13px] text-muted">{{ body }}</p>
+        <div class="mt-3 flex flex-wrap justify-center gap-2">
             <slot />
         </div>
     </div>

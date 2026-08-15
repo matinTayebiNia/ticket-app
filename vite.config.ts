@@ -9,7 +9,7 @@ export default defineConfig({
     plugins: [
         laravel({
             input: [
-                'resources/js/app.ts',
+                'resources/css/app.css',
                 'resources/js/ticketing/entries/tickets-index.ts',
                 'resources/js/ticketing/entries/tickets-create.ts',
                 'resources/js/ticketing/entries/tickets-detail.ts',

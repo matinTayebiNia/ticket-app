@@ -17,36 +17,27 @@ function formatTs(iso: string): string {
 </script>
 
 <template>
-    <ol style="list-style: none; margin: 0; padding: 0">
-        <li v-for="(e, i) in props.events" :key="e.id" style="position: relative; padding: 0 42px 20px 0">
-            <span aria-hidden="true" :style="{ position: 'absolute', top: '30px', bottom: 0, right: '13px', width: '2px', background: 'oklch(0.92 0.005 260)', display: i === props.events.length - 1 ? 'none' : 'block' }" />
+    <ol class="m-0 list-none p-0">
+        <li v-for="(e, i) in props.events" :key="e.id" class="relative ps-[42px] pb-5">
             <span
                 aria-hidden="true"
-                :style="{
-                    position: 'absolute',
-                    top: '2px',
-                    right: 0,
-                    width: '28px',
-                    height: '28px',
-                    borderRadius: '50%',
-                    display: 'grid',
-                    placeItems: 'center',
-                    fontSize: '13px',
-                    fontWeight: 700,
-                    color: view(e).fg,
-                    background: view(e).bg,
-                    border: `1px solid ${view(e).bd}`,
-                }"
+                class="absolute start-[13px] top-[30px] bottom-0 w-0.5 bg-[oklch(0.92_0.005_260)]"
+                :class="{ hidden: i === props.events.length - 1 }"
+            />
+            <span
+                aria-hidden="true"
+                class="absolute start-0 top-0.5 grid h-7 w-7 place-items-center rounded-full border text-[13px] font-bold"
+                :class="view(e).classes"
             >
                 {{ view(e).glyph }}
             </span>
-            <div style="display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap">
-                <span style="font-size: 13.5px; font-weight: 600">{{ e.step_name ?? view(e).label }}</span>
-                <span :style="{ padding: '2px 9px', borderRadius: '999px', fontSize: '11.5px', fontWeight: 500, color: view(e).fg, background: view(e).bg, border: `1px solid ${view(e).bd}` }">{{ view(e).label }}</span>
-                <span style="margin-inline-start: auto; font-size: 12px; color: oklch(0.56 0.015 260); white-space: nowrap">{{ formatTs(e.occurred_at) }}</span>
+            <div class="flex flex-wrap items-baseline gap-2">
+                <span class="text-[13.5px] font-semibold">{{ e.step_name ?? view(e).label }}</span>
+                <span class="rounded-full border px-[9px] py-0.5 text-[11.5px] font-medium" :class="view(e).classes">{{ view(e).label }}</span>
+                <span class="ms-auto whitespace-nowrap text-xs text-[oklch(0.56_0.015_260)]">{{ formatTs(e.occurred_at) }}</span>
             </div>
-            <p style="margin: 3px 0 0; font-size: 12.5px; color: oklch(0.5 0.015 260)">{{ actorLine(e) }}</p>
-            <p v-if="e.reason" style="margin: 8px 0 0; padding: 9px 12px; border-radius: 8px; font-size: 12.5px; line-height: 1.8; color: oklch(0.36 0.014 260); background: oklch(0.975 0.003 260); border-inline-start: 3px solid #ccc">{{ e.reason }}</p>
+            <p class="mt-[3px] text-[12.5px] text-[oklch(0.5_0.015_260)]">{{ actorLine(e) }}</p>
+            <p v-if="e.reason" class="mt-2 rounded-lg bg-[oklch(0.975_0.003_260)] px-3 py-[9px] text-[12.5px] leading-[1.8] text-[oklch(0.36_0.014_260)] [border-inline-start:3px_solid_#ccc]">{{ e.reason }}</p>
         </li>
     </ol>
 </template>
