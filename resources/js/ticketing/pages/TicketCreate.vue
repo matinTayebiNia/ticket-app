@@ -79,7 +79,11 @@ async function submit(): Promise<void> {
             <p class="mt-1 text-[13px] text-muted">پس از ثبت، تیکت وارد نخستین مرحلهٔ گردش تأیید می‌شود و کد رهگیری دریافت می‌کند.</p>
         </div>
 
-        <div v-if="generalError" role="alert" class="mb-4 flex items-start gap-2.5 rounded-[9px] border border-tone-red-bd bg-tone-red-bg px-[13px] py-[11px]">
+        <div
+            v-if="generalError"
+            role="alert"
+            class="mb-4 flex items-start gap-2.5 rounded-[9px] border border-tone-red-bd bg-tone-red-bg px-[13px] py-[11px]"
+        >
             <span aria-hidden="true" class="font-bold text-danger">✕</span>
             <div class="text-[13px] text-tone-red-fg">{{ generalError }}</div>
         </div>
@@ -124,7 +128,14 @@ async function submit(): Promise<void> {
                         <span class="block truncate text-[13px] font-medium">{{ file.name }}</span>
                         <span class="block text-xs text-muted">{{ file.type || 'فایل' }} · {{ fileSizeLabel }}</span>
                     </span>
-                    <button type="button" aria-label="حذف پیوست" class="ms-auto cursor-pointer rounded-[7px] border border-[oklch(0.88_0.008_260)] bg-white px-3 py-1.5 text-[12.5px]" @click="removeFile">حذف</button>
+                    <button
+                        type="button"
+                        aria-label="حذف پیوست"
+                        class="ms-auto cursor-pointer rounded-[7px] border border-[oklch(0.88_0.008_260)] bg-white px-3 py-1.5 text-[12.5px]"
+                        @click="removeFile"
+                    >
+                        حذف
+                    </button>
                 </div>
                 <div
                     v-else
@@ -136,7 +147,9 @@ async function submit(): Promise<void> {
                 >
                     <div aria-hidden="true" class="mx-auto mb-3 h-8 w-8 rounded-lg border border-card-border bg-white"></div>
                     <p class="m-0 text-[13.5px] font-medium">فایل را اینجا رها کنید</p>
-                    <p class="mb-3 mt-1 text-[12.5px] text-muted">فقط PDF یا تصویر (JPG، PNG، WebP) — حداکثر ۱۰ مگابایت — یک فایل</p>
+                    <p class="mb-3 mt-1 text-[12.5px] text-muted">
+                        فایل های (jpg،png،pdf،zip،rar،xlsx،doc،docx،xls ) — حداکثر ۱۰ مگابایت — یک فایل
+                    </p>
                     <label class="inline-block cursor-pointer rounded-lg border border-input-border bg-white px-4 py-2 text-[13px] font-medium">
                         انتخاب فایل
                         <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="sr-only" @change="onPick" />
