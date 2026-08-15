@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Str;
+use Pdo\Mysql;
 
 return [
 
@@ -58,7 +59,14 @@ return [
             'strict' => true,
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
-                PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+                // PDO::MYSQL_ATTR_SSL_CA is deprecated since PHP 8.4 in favour
+                // of the namespaced Pdo\Mysql::ATTR_SSL_CA; the old constant
+                // reference alone (even unused) triggers a deprecation notice
+                // on every request under PHP 8.4+, which — left as raw output
+                // — flushes HTTP headers before Laravel can attach Set-Cookie,
+                // silently breaking session/CSRF. Pick whichever constant the
+                // running PHP version actually has.
+                (class_exists(Mysql::class) ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
         ],
 
@@ -78,7 +86,14 @@ return [
             'strict' => true,
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
-                PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+                // PDO::MYSQL_ATTR_SSL_CA is deprecated since PHP 8.4 in favour
+                // of the namespaced Pdo\Mysql::ATTR_SSL_CA; the old constant
+                // reference alone (even unused) triggers a deprecation notice
+                // on every request under PHP 8.4+, which — left as raw output
+                // — flushes HTTP headers before Laravel can attach Set-Cookie,
+                // silently breaking session/CSRF. Pick whichever constant the
+                // running PHP version actually has.
+                (class_exists(Mysql::class) ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
         ],
 
