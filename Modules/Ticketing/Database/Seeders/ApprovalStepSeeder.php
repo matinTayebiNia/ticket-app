@@ -17,12 +17,12 @@ class ApprovalStepSeeder extends Seeder
     {
         ApprovalStep::query()->updateOrCreate(
             ['order' => 1],
-            ['name' => 'Technical review', 'required_role' => UserRole::AdminLevel1],
+            ['name' => 'بررسی فنی', 'required_role' => UserRole::AdminLevel1],
         );
 
         ApprovalStep::query()->updateOrCreate(
             ['order' => 2],
-            ['name' => 'Final approval', 'required_role' => UserRole::AdminLevel2],
+            ['name' => 'تأیید نهایی', 'required_role' => UserRole::AdminLevel2],
         );
     }
 }

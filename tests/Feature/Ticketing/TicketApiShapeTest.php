@@ -64,10 +64,46 @@ final class TicketApiShapeTest extends TestCase
             'data' => [
                 'id', 'tracking_code', 'title', 'description', 'status', 'display_status',
                 'current_step_order', 'rejected_at_step_name', 'attachment',
+                'current_step_name', 'can_decide', 'approval_chain',
                 'user' => ['id', 'name', 'email'],
                 'logs',
                 'created_at',
             ],
+        ]);
+        $response->assertJsonPath('data.current_step_name', 'Technical review');
+        $response->assertJsonPath('data.approval_chain', [
+            ['order' => 1, 'name' => 'Technical review', 'state' => 'current'],
+            ['order' => 2, 'name' => 'Final approval', 'state' => 'upcoming'],
+        ]);
+    }
+
+    public function test_can_decide_is_true_only_for_the_admin_whose_role_matches_the_current_step(): void
+    {
+        $ticket = Ticket::factory()->create();
+        $level1 = User::factory()->adminLevel1()->create();
+        $level2 = User::factory()->adminLevel2()->create();
+
+        $this->actingAs($level1)->getJson("/api/v1/tickets/{$ticket->id}")
+            ->assertJsonPath('data.can_decide', true);
+        $this->actingAs($level2)->getJson("/api/v1/tickets/{$ticket->id}")
+            ->assertJsonPath('data.can_decide', false);
+        $this->actingAs($ticket->user)->getJson("/api/v1/tickets/{$ticket->id}")
+            ->assertJsonPath('data.can_decide', false);
+    }
+
+    public function test_approval_chain_reflects_progress_after_a_rejection(): void
+    {
+        $ticket = Ticket::factory()->create();
+        $level1 = User::factory()->adminLevel1()->create();
+        $level2 = User::factory()->adminLevel2()->create();
+        $this->actingAs($level1)->postJson("/api/v1/admin/tickets/{$ticket->id}/approve")->assertOk();
+        $this->actingAs($level2)->postJson("/api/v1/admin/tickets/{$ticket->id}/reject", ['reason' => 'no'])->assertOk();
+
+        $response = $this->actingAs($ticket->user)->getJson("/api/v1/tickets/{$ticket->id}");
+
+        $response->assertJsonPath('data.approval_chain', [
+            ['order' => 1, 'name' => 'Technical review', 'state' => 'done'],
+            ['order' => 2, 'name' => 'Final approval', 'state' => 'rejected'],
         ]);
     }
 

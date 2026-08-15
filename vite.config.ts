@@ -8,7 +8,13 @@ import { defineConfig } from 'vite';
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/js/app.ts'],
+            input: [
+                'resources/js/app.ts',
+                'resources/js/ticketing/entries/tickets-index.ts',
+                'resources/js/ticketing/entries/tickets-create.ts',
+                'resources/js/ticketing/entries/tickets-detail.ts',
+                'resources/js/ticketing/entries/admin-tickets-index.ts',
+            ],
             refresh: true,
         }),
         vue({

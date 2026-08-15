@@ -18,9 +18,9 @@ enum UserRole: string
     public function label(): string
     {
         return match ($this) {
-            self::User => 'User',
-            self::AdminLevel1 => 'Level 1 Manager',
-            self::AdminLevel2 => 'Level 2 Manager',
+            self::User => 'کاربر',
+            self::AdminLevel1 => 'مدیر سطح ۱',
+            self::AdminLevel2 => 'مدیر سطح ۲',
         };
     }
 }

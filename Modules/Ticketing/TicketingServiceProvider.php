@@ -34,6 +34,7 @@ class TicketingServiceProvider extends ServiceProvider
         Gate::policy(Ticket::class, TicketPolicy::class);
 
         Route::middleware('web')->group(__DIR__.'/routes/api.php');
+        Route::middleware('web')->group(__DIR__.'/routes/web.php');
 
         Event::listen(TicketFullyApproved::class, [SendDecisionNotification::class, 'handleFullyApproved']);
         Event::listen(TicketRejected::class, [SendDecisionNotification::class, 'handleRejected']);
