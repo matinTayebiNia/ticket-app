@@ -1,0 +1,18 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+    - phpstan-baseline.neon
+
+parameters:
+    paths:
+        - app
+        - Modules
+        - routes
+        - config
+        - database
+
+    level: 5
+
+    excludePaths:
+        - Modules/*/Database/Migrations/*
+
+    tmpDir: storage/framework/phpstan

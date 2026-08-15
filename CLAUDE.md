@@ -488,27 +488,28 @@ integrate on Day 4 — that is how assessments get submitted broken.
 
 ## 13. Deliverables Checklist
 
-- [ ] Public GitHub repository, meaningful commit history
-- [ ] `README.md` (**English**) containing:
-    - [ ] Setup & run instructions — Docker path *and* bare-metal path
-    - [ ] Architecture overview + module boundaries and the dependency rule
-    - [ ] **Why** each design pattern was chosen — this is what the reviewer reads first
-    - [ ] The three-way separation of lifecycle state, chain position, and audit history
-    - [ ] How to add a third approval level (one seeder row) — demonstrate the claim
-    - [ ] The outbox design and the retry strategy, with the trade-off named
-    - [ ] The media service integration point
-    - [ ] Default admin credentials (Level 1 and Level 2)
-    - [ ] Feature list and **explicit design assumptions**
-    - [ ] State machine diagram (Mermaid renders natively on GitHub)
-    - [ ] API endpoint reference for the Vue-consumed routes
-    - [ ] How to trigger and observe a retry locally
-    - [ ] **Known Limitations**, written verbatim from §14.1–14.2
-- [ ] Migrations + seeders (2 admins, approval steps, sample users, tickets across every status)
-- [ ] Sample test data
+- [ ] Public GitHub repository, meaningful commit history — no remote is configured in this
+      local clone; pushing to GitHub is outside what a file edit can complete
+- [x] `README.md` (**English**) containing:
+    - [x] Setup & run instructions — Docker path *and* bare-metal path
+    - [x] Architecture overview + module boundaries and the dependency rule
+    - [x] **Why** each design pattern was chosen — this is what the reviewer reads first
+    - [x] The three-way separation of lifecycle state, chain position, and audit history
+    - [x] How to add a third approval level (one seeder row) — demonstrate the claim
+    - [x] The outbox design and the retry strategy, with the trade-off named
+    - [x] The media service integration point
+    - [x] Default admin credentials (Level 1 and Level 2)
+    - [x] Feature list and **explicit design assumptions**
+    - [x] State machine diagram (Mermaid renders natively on GitHub)
+    - [x] API endpoint reference for the Vue-consumed routes
+    - [x] How to trigger and observe a retry locally
+    - [x] **Known Limitations**, written verbatim from §14.1–14.2
+- [x] Migrations + seeders (2 admins, approval steps, sample users, tickets across every status)
+- [x] Sample test data
 - [x] At least one unit test covering ticket workflow logic
-- [ ] `docker-compose.yml` (app, DB, queue worker, scheduler) + `.env.example`
-- [ ] `make setup` / `composer setup` one-command bootstrap
-- [ ] GitHub Actions CI running Pint, Larastan, and the test suite
+- [x] `docker-compose.yml` (app, DB, queue worker, scheduler) + `.env.example`
+- [x] `make setup` / `composer setup` one-command bootstrap
+- [x] GitHub Actions CI running Pint, Larastan, and the test suite
 
 ---
 

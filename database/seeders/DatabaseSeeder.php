@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use Illuminate\Database\Seeder;
 use Modules\Ticketing\Database\Seeders\AdminUserSeeder;
 use Modules\Ticketing\Database\Seeders\ApprovalStepSeeder;
+use Modules\Ticketing\Database\Seeders\DemoDataSeeder;
 
 class DatabaseSeeder extends Seeder
 {
@@ -16,6 +17,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             ApprovalStepSeeder::class,
             AdminUserSeeder::class,
+            DemoDataSeeder::class,
         ]);
     }
 }
