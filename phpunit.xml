@@ -18,11 +18,14 @@
         </include>
     </source>
     <php>
-        <!-- force="true" on every entry: without it, PHPUnit only sets a variable that isn't
-             already present in the OS environment. Running inside Docker (docker-compose's
+        <!-- Both <env> (force="true") and <server> are needed, not just one. Laravel's env
+             resolution reads $_SERVER, not getenv()/$_ENV — but PHPUnit's <env force="true">
+             only ever touches putenv()/$_ENV, never $_SERVER. Running inside Docker (compose's
              `env_file: .env` injects real DB_CONNECTION=mysql/SESSION_DRIVER=database etc. as
-             actual process env vars) silently defeated every one of these overrides and tests
-             ran against the real dev database instead of an isolated in-memory one. -->
+             actual process env vars, which PHP's CLI SAPI copies into $_SERVER too) meant
+             app()->environment() stayed "local" throughout every test even with force="true",
+             since nothing was overwriting the $_SERVER copy Laravel actually reads. <server>
+             entries unconditionally overwrite $_SERVER, which is the missing piece. -->
         <env name="APP_ENV" value="testing" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file" force="true"/>
         <env name="BCRYPT_ROUNDS" value="4" force="true"/>
@@ -34,5 +37,17 @@
         <env name="QUEUE_CONNECTION" value="sync" force="true"/>
         <env name="SESSION_DRIVER" value="array" force="true"/>
         <env name="TELESCOPE_ENABLED" value="false" force="true"/>
+
+        <server name="APP_ENV" value="testing"/>
+        <server name="APP_MAINTENANCE_DRIVER" value="file"/>
+        <server name="BCRYPT_ROUNDS" value="4"/>
+        <server name="CACHE_STORE" value="array"/>
+        <server name="DB_CONNECTION" value="sqlite"/>
+        <server name="DB_DATABASE" value=":memory:"/>
+        <server name="MAIL_MAILER" value="array"/>
+        <server name="PULSE_ENABLED" value="false"/>
+        <server name="QUEUE_CONNECTION" value="sync"/>
+        <server name="SESSION_DRIVER" value="array"/>
+        <server name="TELESCOPE_ENABLED" value="false"/>
     </php>
 </phpunit>

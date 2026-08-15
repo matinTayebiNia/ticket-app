@@ -80,6 +80,12 @@ RUN if [ "$APP_ENV" = "production" ]; then \
     fi \
     && php artisan package:discover --ansi
 
+# Empty placeholder, never real values (.env itself stays out of the image — see .dockerignore).
+# Real config comes entirely from docker-compose's `env_file: .env` at container runtime. Without
+# this, Laravel's dotenv loader still tries file_get_contents('.env') and emits a warning on every
+# request/command since the file is genuinely absent from the image.
+RUN touch .env
+
 RUN chown -R www-data:www-data /app/storage /app/bootstrap/cache
 
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh

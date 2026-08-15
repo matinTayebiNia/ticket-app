@@ -6,23 +6,17 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class StoreMediaFileRequest extends FormRequest
 {
-    public function authorize(): bool
-    {
-        return $this->user() !== null;
-    }
-
     /**
-     * @return array<string, mixed>
+     * Get the validation rules that apply to the request.
+     *
+     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
+        $maxSize = config('custom.media-files.max_size');
+
         return [
-            'file' => [
-                'required',
-                'file',
-                'mimetypes:application/pdf,image/jpeg,image/png,image/webp',
-                'max:10240',
-            ],
+            'file' => ['required', 'file', 'mimes:jpg,png,pdf,zip,rar,xlsx,doc,docx,xls', 'max:'.$maxSize],
         ];
     }
 }
