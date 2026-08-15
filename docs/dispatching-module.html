@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dispatching Module — Ticketing System Architecture</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<div class="topbar">
+    <span class="name">Ticketing System</span>
+    <span class="tag">Architecture &amp; Implementation Documentation</span>
+</div>
+
+<div class="shell">
+    <aside class="sidebar">
+        <nav>
+            <div class="section-label">Overview</div>
+            <a href="index.html">Introduction</a>
+            <div class="section-label">Core Design</div>
+            <a href="state-machine.html">State Machine</a>
+            <a href="design-patterns.html">Design Patterns</a>
+            <div class="section-label">Modules</div>
+            <a href="ticketing-module.html">Ticketing Module</a>
+            <a href="dispatching-module.html" class="current">Dispatching Module</a>
+            <div class="section-label">Frontend</div>
+            <a href="frontend-services.html">Frontend Services</a>
+        </nav>
+    </aside>
+
+    <main>
+        <h1><code>Modules/Dispatching</code></h1>
+        <p class="lede">
+            A standalone outbox-pattern module that accepts an opaque payload and guarantees
+            eventual delivery to an external web service. It has no concept of a ticket — a fact
+            enforced, not just claimed (a repository-wide search for
+            <code>Modules\Ticketing</code> inside this module returns zero matches).
+        </p>
+
+        <h2 id="why-outbox">Why Outbox</h2>
+        <p>
+            The moment a ticket is fully approved, something has to call an external HTTP
+            endpoint that can be slow, flaky, or entirely down. Doing that call <em>inside</em>
+            the approval transaction would mean the ticket's final-approval decision — which
+            must be durable and instant — depends on the availability of a system this app
+            doesn't control. The Outbox pattern breaks that coupling: the approval transaction
+            only has to write a row saying "this needs to be delivered," which is exactly as
+            reliable as the database already is. Delivery itself becomes a background concern,
+            retried as a property of <em>data</em>, not of a process that dies with the queue
+            worker.
+        </p>
+
+        <div class="grid-2">
+            <div class="card">
+                <strong><code>outbox_messages</code></strong> — current state<br>
+                <span style="color:var(--muted); font-size:13px">
+                    <code>status, attempt_count, next_attempt_at, last_error</code>. The entire
+                    scheduler query is <code>WHERE status='pending' AND next_attempt_at&lt;=NOW()</code>
+                    on a composite <code>(status, next_attempt_at)</code> index. Nothing else.
+                </span>
+            </div>
+            <div class="card">
+                <strong><code>outbox_attempts</code></strong> — full history<br>
+                <span style="color:var(--muted); font-size:13px">
+                    One row per attempt, success or failure:
+                    <code>status_code, response_body, duration_ms, error_message, attempted_at</code>.
+                    Append-only, written exclusively by <code>LoggingTransportDecorator</code>.
+                </span>
+            </div>
+        </div>
+        <p>
+            Two tables instead of one for exactly the reason CLAUDE.md names for
+            <code>tickets.current_step_order</code>: answering "should I retry this?" from
+            attempts alone means aggregating rows every time — the same log-folding mistake, back
+            through a different door. <code>outbox_messages</code> holds the answer directly;
+            <code>outbox_attempts</code> holds the evidence, never the answer itself.
+        </p>
+
+        <h3>Idempotency</h3>
+        <p>
+            <code>idempotency_key</code> is <code>"ticket:{id}"</code> — set by the caller
+            (Ticketing's <code>HandOffToDispatch</code>), opaque to this module.
+            <code>QueueMessageAction</code> checks <code>findByIdempotencyKey()</code> before
+            creating anything; if a message already exists, it's returned as-is and nothing new
+            is queued. A race between two callers passing that check simultaneously is caught as
+            <code>UniqueConstraintViolationException</code> on <code>create()</code> and
+            recovered by re-fetching the row that won — the unique index on
+            <code>idempotency_key</code> is the real guard, the pre-check just avoids hitting it
+            on the common path. If a final approval is somehow recorded twice, only one outbox
+            message ever exists.
+        </p>
+
+        <h3>Retry strategy — two independent tiers</h3>
+        <div class="grid-2">
+            <div class="card">
+                <strong>Self-healing tier</strong><br>
+                <span style="color:var(--muted); font-size:13px">
+                    <code>DeliverOutboxMessage</code> job: <code>$tries = 3</code>,
+                    <code>backoff() = [3600, 3600, 3600]</code> — literally hourly between each
+                    of the job's own in-process retries.
+                </span>
+            </div>
+            <div class="card">
+                <strong>Backstop tier</strong><br>
+                <span style="color:var(--muted); font-size:13px">
+                    <code>outbox:retry-pending</code>, scheduled hourly, re-queues anything still
+                    <code>status=pending</code> past its <code>next_attempt_at</code> — catches
+                    whatever the job's own chain didn't (a crashed worker, a lost queue message,
+                    exhausted retries).
+                </span>
+            </div>
+        </div>
+        <p>
+            <code>WithoutOverlapping((string) $outboxMessageId)-&gt;releaseAfter(30)</code> is
+            what stops the two tiers from ever double-delivering the same message — by design,
+            not as an afterthought. Losing either tier degrades gracefully (slower recovery), but
+            together they mean a delivery failure is never silently lost.
+        </p>
+        <div class="callout">
+            <strong>Evaluating this without waiting an hour</strong>
+            <code>outbox:deliver-now {message}</code> forces an immediate delivery attempt,
+            bypassing <code>next_attempt_at</code> entirely — exists specifically to remove the
+            friction of demonstrating the retry mechanism.
+        </div>
+
+        <h2 id="domain">Domain</h2>
+        <h3><code>Contracts/MessageTransportInterface.php</code></h3>
+        <pre><code>interface MessageTransportInterface
+{
+    public function send(OutboxMessage $message): TransportResult;
+}</code></pre>
+        <p>
+            One method. This single interface is simultaneously the Adapter's port and the
+            Strategy's contract — the domain never learns what a status code is, and the
+            transport implementation can be swapped with zero conditionals anywhere in the
+            domain. See <a href="#patterns">patterns below</a> for both.
+        </p>
+
+        <h3><code>Contracts/OutboxRepositoryInterface.php</code></h3>
+        <pre><code>interface OutboxRepositoryInterface
+{
+    public function findByIdempotencyKey(string $idempotencyKey): ?OutboxMessage;
+    public function create(string $idempotencyKey, string $target, array $payload,
+                            ?string $referenceType, ?string $referenceId): OutboxMessage;
+    public function lockForUpdate(int $id): OutboxMessage;
+    public function duePending(): Collection; // status = pending AND next_attempt_at &lt;= now()
+}</code></pre>
+
+        <h3>Other Domain pieces</h3>
+        <ul>
+            <li><code>Events/MessageDispatched</code>, <code>MessageFailed</code> — both minimal
+                <code>final</code> classes carrying only <code>public readonly OutboxMessage $message</code>.</li>
+            <li><code>Enums/OutboxMessageStatus</code> — only two cases, <code>Pending</code> and
+                <code>Delivered</code>. No <code>Failed</code> case: a failed attempt stays
+                <code>Pending</code> with <code>next_attempt_at</code> pushed forward — failure is
+                transient, not a terminal state of the message itself.</li>
+            <li><code>ValueObjects/TransportResult</code> — <code>readonly</code>: <code>successful,
+                statusCode, responseBody, durationMs, errorMessage</code>. What
+                <code>HttpMessageTransport</code> adapts a raw HTTP response or exception into.</li>
+            <li><code>Exceptions/DeliveryFailedException</code> — thrown <em>after</em> the failed
+                attempt is already persisted, purely so the queued job's <code>$tries</code>/
+                <code>backoff()</code> has something to react to.</li>
+        </ul>
+
+        <h2 id="application">Application</h2>
+        <h3><code>QueueMessageAction</code></h3>
+        <p><code>handle(idempotencyKey, payload, referenceType?, referenceId?): OutboxMessage</code> —
+           idempotency check (above), then <code>create()</code> with
+           <code>target = config('dispatching.mock_service_url')</code> resolved by the module
+           itself (callers never supply a target), then <code>DeliverOutboxMessage::dispatch()</code>
+           only on the newly-created path.</p>
+
+        <h3><code>AttemptDeliveryAction</code></h3>
+        <p><code>handle(int $outboxMessageId): void</code>, entirely inside <code>DB::transaction()</code>:</p>
+        <ol class="step-list">
+            <li><code>lockForUpdate($outboxMessageId)</code>.</li>
+            <li>If already <code>Delivered</code>, short-circuit (free safety net alongside <code>WithoutOverlapping</code>).</li>
+            <li>Call <code>$transport-&gt;send($message)</code> — the single call into the Adapter/Strategy/Decorator stack.</li>
+            <li>Success: <code>status = Delivered</code>, save.</li>
+            <li>Failure: <code>attempt_count++</code>, <code>next_attempt_at = now()-&gt;addHour()</code>,
+                <code>last_error</code> set, save.</li>
+            <li>Outside the transaction: fire <code>MessageDispatched</code> on success, or fire
+                <code>MessageFailed</code> then throw <code>DeliveryFailedException</code> on failure.</li>
+        </ol>
+
+        <h2 id="infrastructure">Infrastructure — the pattern trio</h2>
+
+        <h3 id="adapter"><span class="chip adapter">Adapter</span> <code>HttpMessageTransport</code></h3>
+        <p>
+            Uses Laravel's <code>Http</code> facade to POST the payload with an
+            <code>X-Mock-Token</code> header, <code>timeout(10)</code>. It never throws out of
+            <code>send()</code> — it fully absorbs the HTTP client's exception surface and
+            normalizes <strong>two genuinely distinct failure modes</strong> into the one
+            domain-shaped <code>TransportResult</code>:
+        </p>
+        <ul>
+            <li>a clean HTTP error response (any non-2xx) → <code>successful: false</code>,
+                real <code>statusCode</code>, <code>errorMessage: "HTTP {status}"</code>;</li>
+            <li>total unreachability (<code>ConnectionException</code>) → <code>statusCode:
+                null</code>, <code>errorMessage: "connection_error: ..."</code> — because
+                "the service returned 500" and "the service doesn't exist right now" are not the
+                same fact, and collapsing them would throw away information a future graceful-
+                degradation path might want (CLAUDE.md §18.8).</li>
+        </ul>
+        <p>Response bodies are truncated (<code>Str::limit(...,1000)</code>) before they ever reach persistence.</p>
+
+        <h3 id="strategy"><span class="chip strategy">Strategy</span> swappable transport</h3>
+        <p>
+            The binding in <code>DispatchingServiceProvider::register()</code>:
+        </p>
+        <pre><code>$this-&gt;app-&gt;bind(MessageTransportInterface::class, function ($app) {
+    return new LoggingTransportDecorator($app-&gt;make(HttpMessageTransport::class));
+});</code></pre>
+        <p>
+            The provider itself has no environment conditional — <code>HttpMessageTransport</code>
+            wrapped in the Decorator is always the default. The swap to
+            <code>FakeMessageTransport</code> happens by <strong>overriding the container
+            binding in tests</strong> (<code>$this-&gt;app-&gt;instance(MessageTransportInterface::class,
+            new FakeMessageTransport)</code>), never by an <code>app()-&gt;environment()</code>
+            check inside domain or application code. <code>FakeMessageTransport</code> exposes
+            <code>alwaysSucceeds()</code>, <code>alwaysFails()</code>, <code>queueResult()</code>
+            (a FIFO queue of canned results) and a public <code>$sent</code> array for
+            assertions — a genuine second implementation of the one-method interface, not a
+            speculative one built for a pattern's sake.
+        </p>
+
+        <h3 id="decorator"><span class="chip decorator">Decorator</span> <code>LoggingTransportDecorator</code></h3>
+        <pre><code>final class LoggingTransportDecorator implements MessageTransportInterface
+{
+    public function __construct(private readonly MessageTransportInterface $inner) {}
+
+    public function send(OutboxMessage $message): TransportResult
+    {
+        $result = $this-&gt;inner-&gt;send($message);
+
+        OutboxAttempt::query()-&gt;create([
+            'outbox_message_id' =&gt; $message-&gt;id,
+            'attempt_number'    =&gt; $message-&gt;attempt_count + 1,
+            'status_code'       =&gt; $result-&gt;statusCode,
+            'response_body'     =&gt; $result-&gt;responseBody,
+            'duration_ms'       =&gt; $result-&gt;durationMs,
+            'error_message'     =&gt; $result-&gt;errorMessage,
+            'attempted_at'      =&gt; now(),
+        ]);
+
+        return $result;
+    }
+}</code></pre>
+        <p>
+            Same interface in, same interface out — it wraps any <code>MessageTransportInterface</code>
+            and adds a cross-cutting concern (attempt auditing) transparently around it,
+            regardless of which concrete transport is inside. This is what keeps
+            <code>AttemptDeliveryAction</code> free of persistence code and stops
+            <code>Log::info()</code> calls from being scattered through business logic — recording
+            happens on <em>every</em> call, success or failure, in exactly one place.
+        </p>
+
+        <h2 id="console">Console</h2>
+        <table>
+            <thead><tr><th>Command</th><th>Does</th></tr></thead>
+            <tbody>
+                <tr><td><code>outbox:retry-pending</code></td><td>The hourly backstop — re-queues everything <code>duePending()</code> returns.</td></tr>
+                <tr><td><code>outbox:deliver-now {message}</code></td><td>Calls <code>AttemptDeliveryAction</code> directly, bypassing <code>next_attempt_at</code>.</td></tr>
+            </tbody>
+        </table>
+
+        <h2 id="jobs">Jobs</h2>
+        <p><code>DeliverOutboxMessage</code> — <code>$tries = 3</code>,
+           <code>backoff() =&gt; [3600, 3600, 3600]</code>,
+           <code>middleware() =&gt; [(new WithoutOverlapping((string)$this-&gt;outboxMessageId))-&gt;releaseAfter(30)]</code>,
+           <code>handle()</code> delegates straight to <code>AttemptDeliveryAction</code>.</p>
+
+        <h2 id="http">Http — the mock endpoint</h2>
+        <pre><code>abort_unless(
+    hash_equals((string) config('dispatching.mock_service_token'), (string) $request-&gt;header('X-Mock-Token')),
+    403,
+);
+
+return random_int(0, 1) === 1
+    ? response()-&gt;json(['status' =&gt; 'ok'], 200)
+    : response()-&gt;json(['status' =&gt; 'error'], 500);</code></pre>
+        <p>
+            <code>POST mock-external-service/deliver</code>, throttled <code>60,1</code>,
+            token-guarded with <code>hash_equals</code> — not an open relay. 50/50 random
+            success/failure, exactly per CLAUDE.md §2.3.
+        </p>
+
+        <h2 id="database">Database</h2>
+        <table>
+            <thead><tr><th>Table</th><th>Key columns</th></tr></thead>
+            <tbody>
+                <tr><td><code>outbox_messages</code></td>
+                    <td><code>idempotency_key (unique), target, payload (json), status, attempt_count,
+                    next_attempt_at, last_error, reference_type, reference_id</code>. Composite index
+                    <code>(status, next_attempt_at)</code>.</td></tr>
+                <tr><td><code>outbox_attempts</code></td>
+                    <td><code>outbox_message_id (FK, cascade), attempt_number, status_code, response_body,
+                    duration_ms, error_message, attempted_at</code>. Unique on
+                    <code>(outbox_message_id, attempt_number)</code>.</td></tr>
+            </tbody>
+        </table>
+
+        <h2 id="boundary">The module boundary, verified</h2>
+        <p>
+            <code>reference_type</code>/<code>reference_id</code> on <code>outbox_messages</code>
+            exist for tracing and debugging <strong>only</strong>. This module never branches on
+            their value — the moment a line like
+            <code>if ($message-&gt;reference_type === 'ticket')</code> appears inside
+            <code>Modules/Dispatching</code>, the module has lost its independence. The filtering
+            happens on the <em>other</em> side of the event bus instead: Ticketing's
+            <code>RecordStatusChange</code> listener checks <code>reference_type === 'ticket'</code>
+            itself before doing anything, and no-ops otherwise — Dispatching fires
+            <code>MessageDispatched</code>/<code>MessageFailed</code> without knowing or caring
+            who's listening.
+        </p>
+        <p>Confirmed by direct search: zero references to <code>Modules\Ticketing</code> anywhere under <code>Modules/Dispatching</code>.</p>
+
+        <h2 id="patterns">Design patterns used in this module</h2>
+        <p>
+            <span class="chip outbox">Outbox</span>
+            <span class="chip adapter">Adapter</span>
+            <span class="chip strategy">Strategy</span>
+            <span class="chip decorator">Decorator</span>
+            <span class="chip repository">Repository</span>
+            <span class="chip action">Action / Command</span>
+        </p>
+        <p>Full cross-module comparison table on the <a href="design-patterns.html">Design Patterns</a> page.</p>
+
+        <footer class="docfoot">
+            See also: <a href="ticketing-module.html#listeners">Ticketing Module → Listeners</a>
+            for the two listeners that bridge across this boundary, and
+            <a href="state-machine.html">State Machine</a> for how a delivered/failed outbox
+            message becomes a ticket status transition.
+        </footer>
+    </main>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overview — Ticketing System Architecture</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<div class="topbar">
+    <span class="name">Ticketing System</span>
+    <span class="tag">Architecture &amp; Implementation Documentation</span>
+</div>
+
+<div class="shell">
+    <aside class="sidebar">
+        <nav>
+            <div class="section-label">Overview</div>
+            <a href="index.html" class="current">Introduction</a>
+            <div class="section-label">Core Design</div>
+            <a href="state-machine.html">State Machine</a>
+            <a href="design-patterns.html">Design Patterns</a>
+            <div class="section-label">Modules</div>
+            <a href="ticketing-module.html">Ticketing Module</a>
+            <a href="dispatching-module.html">Dispatching Module</a>
+            <div class="section-label">Frontend</div>
+            <a href="frontend-services.html">Frontend Services</a>
+        </nav>
+    </aside>
+
+    <main>
+        <h1>Ticketing System — Architecture &amp; Implementation</h1>
+        <p class="lede">
+            A ticketing system where end users submit tickets that pass through a configurable,
+            multi-stage approval chain. On final approval, the ticket is handed to a standalone
+            dispatch module that delivers it to an external web service, with automatic hourly
+            retries and full audit logging of every attempt. This document set describes the
+            implementation as it actually exists — real classes, real code, real decisions —
+            organized around the same module boundaries the code itself uses.
+        </p>
+
+        <div class="callout info">
+            <strong>What this covers</strong>
+            Every layer of the two application modules (<code>Ticketing</code>,
+            <code>Dispatching</code>), why a state machine sits at the core of the ticket
+            lifecycle, which design pattern each module uses and why it earned its place, why
+            the Outbox pattern specifically governs delivery to the external service, and how
+            the frontend service layer (Axios wrapper, composables, Vue pages) is actually used.
+        </div>
+
+        <h2>Module map</h2>
+        <p>
+            The application is a modular monolith: a thin Laravel core plus two self-contained
+            modules under <code>Modules/</code>, registered as plain PSR-4 namespaces (no module
+            package) with their own service providers, routes, and migrations. A third module,
+            <strong>Media</strong>, is a pre-existing in-house file service the ticketing module
+            consumes but does not own or modify.
+        </p>
+
+        <div class="diagram">
+            <svg viewBox="0 0 860 300" width="100%" role="img" aria-label="Module dependency diagram">
+                <defs>
+                    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                        <path d="M0,0 L10,5 L0,10 z" fill="oklch(0.52 0.13 255)" />
+                    </marker>
+                    <marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                        <path d="M0,0 L10,5 L0,10 z" fill="oklch(0.54 0.015 260)" />
+                    </marker>
+                </defs>
+
+                <!-- Ticketing box -->
+                <rect x="40" y="40" width="240" height="120" rx="12" fill="oklch(0.975 0.012 255)" stroke="oklch(0.52 0.13 255)" stroke-width="1.5"/>
+                <text x="160" y="68" text-anchor="middle" font-size="14" font-weight="700" fill="oklch(0.26 0.012 260)">Ticketing</text>
+                <text x="160" y="87" text-anchor="middle" font-size="11" fill="oklch(0.54 0.015 260)">approval chain,</text>
+                <text x="160" y="102" text-anchor="middle" font-size="11" fill="oklch(0.54 0.015 260)">state machine, tickets</text>
+                <text x="160" y="128" text-anchor="middle" font-size="10.5" fill="oklch(0.5 0.13 255)">Domain · Application ·</text>
+                <text x="160" y="143" text-anchor="middle" font-size="10.5" fill="oklch(0.5 0.13 255)">Infrastructure · Http</text>
+
+                <!-- Dispatching box -->
+                <rect x="580" y="40" width="240" height="120" rx="12" fill="oklch(0.965 0.022 25)" stroke="oklch(0.5 0.16 25)" stroke-width="1.5"/>
+                <text x="700" y="68" text-anchor="middle" font-size="14" font-weight="700" fill="oklch(0.26 0.012 260)">Dispatching</text>
+                <text x="700" y="87" text-anchor="middle" font-size="11" fill="oklch(0.54 0.015 260)">outbox pattern,</text>
+                <text x="700" y="102" text-anchor="middle" font-size="11" fill="oklch(0.54 0.015 260)">retry, delivery</text>
+                <text x="700" y="128" text-anchor="middle" font-size="10.5" fill="oklch(0.44 0.13 25)">knows nothing about</text>
+                <text x="700" y="143" text-anchor="middle" font-size="10.5" fill="oklch(0.44 0.13 25)">tickets</text>
+
+                <!-- Media box -->
+                <rect x="310" y="200" width="240" height="80" rx="12" fill="oklch(0.96 0.005 260)" stroke="oklch(0.42 0.012 260)" stroke-width="1.5"/>
+                <text x="430" y="228" text-anchor="middle" font-size="14" font-weight="700" fill="oklch(0.26 0.012 260)">Media</text>
+                <text x="430" y="248" text-anchor="middle" font-size="11" fill="oklch(0.54 0.015 260)">pre-existing in-house service</text>
+                <text x="430" y="263" text-anchor="middle" font-size="11" fill="oklch(0.54 0.015 260)">consumed, not rebuilt</text>
+
+                <!-- Ticketing -> Dispatching: import/call dependency -->
+                <line x1="280" y1="85" x2="576" y2="85" stroke="oklch(0.52 0.13 255)" stroke-width="1.8" marker-end="url(#arrow)"/>
+                <text x="430" y="76" text-anchor="middle" font-size="10.5" fill="oklch(0.52 0.13 255)">calls QueueMessageAction (published contract)</text>
+
+                <!-- Dispatching -> Ticketing: event bus, dashed, not an import -->
+                <line x1="576" y1="120" x2="284" y2="120" stroke="oklch(0.54 0.015 260)" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow-muted)"/>
+                <text x="430" y="112" text-anchor="middle" font-size="10.5" fill="oklch(0.54 0.015 260)">MessageDispatched / MessageFailed — Laravel event bus, no class import</text>
+
+                <!-- Ticketing -> Media -->
+                <line x1="200" y1="160" x2="340" y2="200" stroke="oklch(0.42 0.012 260)" stroke-width="1.5" marker-end="url(#arrow-muted)"/>
+            </svg>
+        </div>
+
+        <p>
+            The dependency rule is strict and one-directional: <strong>Dispatching never imports
+            anything from Ticketing.</strong> Verified — a repository-wide search for
+            <code>Modules\Ticketing</code> inside <code>Modules/Dispatching</code> returns zero
+            matches. The only two crossing points in either direction are:
+        </p>
+        <ul>
+            <li><code>Modules/Ticketing/Listeners/HandOffToDispatch</code> — the single place
+                Ticketing reaches into Dispatching, and only by calling its published
+                Application-layer entry point (<code>QueueMessageAction</code>), never its
+                Domain, Infrastructure, or Models.</li>
+            <li><code>Modules/Ticketing/Listeners/RecordStatusChange</code> — reacts to
+                <code>MessageDispatched</code> / <code>MessageFailed</code> over the framework's
+                event bus. Dispatching fires these events without knowing or caring who's
+                listening; it never imports a Ticketing class to do so.</li>
+        </ul>
+
+        <h2>The three-way separation</h2>
+        <p>
+            A recurring theme across both modules is refusing to collapse three genuinely
+            different concepts into one column or one table:
+        </p>
+
+        <div class="grid-2">
+            <div class="card">
+                <strong>Lifecycle state</strong> — <code>tickets.status</code><br>
+                <span style="color:var(--muted); font-size:13px">
+                    Five values, level-agnostic: <code>Pending</code>, <code>Rejected</code>,
+                    <code>Dispatching</code>, <code>Dispatched</code>, <code>DispatchFailed</code>.
+                    Never knows or cares which approval level is active.
+                </span>
+            </div>
+            <div class="card">
+                <strong>Position in the chain</strong> — <code>tickets.current_step_order</code><br>
+                <span style="color:var(--muted); font-size:13px">
+                    A pointer into <code>approval_steps</code>. Lets "tickets waiting on my
+                    level" be an indexed <code>WHERE</code>, not a log aggregation.
+                </span>
+            </div>
+            <div class="card">
+                <strong>Audit history</strong> — <code>ticket_logs</code><br>
+                <span style="color:var(--muted); font-size:13px">
+                    Append-only. Who did what, when, and why — the only source of truth for the
+                    approval timeline a user sees.
+                </span>
+            </div>
+            <div class="card">
+                <strong>Same idea, second module</strong> — <code>outbox_messages</code> vs
+                <code>outbox_attempts</code><br>
+                <span style="color:var(--muted); font-size:13px">
+                    Current delivery state vs. full attempt history. See
+                    <a href="dispatching-module.html#why-outbox">Why Outbox</a>.
+                </span>
+            </div>
+        </div>
+
+        <p>
+            The underlying principle, stated once because it governs both modules:
+            <strong>a status/state column answers "where are we," a pointer/position column
+            answers "what happens next," and a log table answers "how did we get here" — and
+            none of the three should ever be reconstructed by folding one of the others.</strong>
+        </p>
+
+        <h2>Where to go next</h2>
+        <div class="next-links">
+            <a href="state-machine.html">
+                <span class="t">State Machine →</span>
+                <span class="d">Why the ticket lifecycle is a state machine, not a status column.</span>
+            </a>
+            <a href="design-patterns.html">
+                <span class="t">Design Patterns →</span>
+                <span class="d">Every pattern used across both modules, and why each earned its place.</span>
+            </a>
+            <a href="ticketing-module.html">
+                <span class="t">Ticketing Module →</span>
+                <span class="d">Full layer-by-layer reference: Domain, Application, Http, Models, more.</span>
+            </a>
+            <a href="dispatching-module.html">
+                <span class="t">Dispatching Module →</span>
+                <span class="d">The Outbox pattern, the Adapter/Strategy/Decorator trio, retry design.</span>
+            </a>
+            <a href="frontend-services.html">
+                <span class="t">Frontend Services →</span>
+                <span class="d">How the Vue layer's api.js wrapper and composables actually get used.</span>
+            </a>
+        </div>
+
+        <footer class="docfoot">Ticketing System — internal architecture documentation.</footer>
+    </main>
+</div>
+
+</body>
+</html>

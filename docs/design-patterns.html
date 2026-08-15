@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design Patterns — Ticketing System Architecture</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<div class="topbar">
+    <span class="name">Ticketing System</span>
+    <span class="tag">Architecture &amp; Implementation Documentation</span>
+</div>
+
+<div class="shell">
+    <aside class="sidebar">
+        <nav>
+            <div class="section-label">Overview</div>
+            <a href="index.html">Introduction</a>
+            <div class="section-label">Core Design</div>
+            <a href="state-machine.html">State Machine</a>
+            <a href="design-patterns.html" class="current">Design Patterns</a>
+            <div class="section-label">Modules</div>
+            <a href="ticketing-module.html">Ticketing Module</a>
+            <a href="dispatching-module.html">Dispatching Module</a>
+            <div class="section-label">Frontend</div>
+            <a href="frontend-services.html">Frontend Services</a>
+        </nav>
+    </aside>
+
+    <main>
+        <h1>Design Patterns — What, Where, Why</h1>
+        <p class="lede">
+            Every pattern used across the two modules, in one place, so a reviewer can scan the
+            full list without hunting through each module's page. The module pages remain the
+            source of truth for the actual code — this page indexes and justifies.
+        </p>
+
+        <table>
+            <thead><tr><th>Pattern</th><th>Where</th><th>One-line reason</th></tr></thead>
+            <tbody>
+                <tr><td><span class="chip state-machine">State Machine</span></td>
+                    <td><code>Ticketing/Domain/StateMachine</code></td>
+                    <td>One choke point for every ticket status write, with a guard on the one non-trivial transition.</td></tr>
+                <tr><td><span class="chip outbox">Outbox</span></td>
+                    <td><code>Dispatching</code> (whole module)</td>
+                    <td>Decouples the approval transaction from an unreliable external call; makes retry a property of data.</td></tr>
+                <tr><td><span class="chip adapter">Adapter</span></td>
+                    <td><code>Dispatching/Infrastructure/HttpMessageTransport</code></td>
+                    <td>Normalizes the external HTTP contract into a domain-shaped result — the domain never learns what a status code is.</td></tr>
+                <tr><td><span class="chip strategy">Strategy</span></td>
+                    <td><code>Dispatching</code>, container-bound <code>MessageTransportInterface</code></td>
+                    <td>Http in production, Fake in tests — swapped at the container, zero conditionals in the domain.</td></tr>
+                <tr><td><span class="chip decorator">Decorator</span></td>
+                    <td><code>Dispatching/Infrastructure/LoggingTransportDecorator</code></td>
+                    <td>Attempt-auditing as a cross-cutting concern, transparent to whatever transport it wraps.</td></tr>
+                <tr><td><span class="chip repository">Repository</span></td>
+                    <td>Both modules' <code>Infrastructure/Persistence</code></td>
+                    <td>Decouples use cases from Eloquent; makes the workflow unit-testable against an in-memory fake.</td></tr>
+                <tr><td><span class="chip action">Action / Command</span></td>
+                    <td>Both modules' <code>Application/Actions</code></td>
+                    <td>One use case, one <code>handle()</code>, narrow constructor deps — the antidote to fat controllers and fat services.</td></tr>
+                <tr><td><span class="chip policy">Policy</span></td>
+                    <td><code>Ticketing/Policies/TicketPolicy</code></td>
+                    <td>Per-level authorization lives in exactly one place, never inline in a controller <code>if</code>.</td></tr>
+                <tr><td><span class="chip dto">DTO / value object</span></td>
+                    <td>Both modules (<code>CreateTicketData</code>, <code>TransportResult</code>, etc.)</td>
+                    <td>Readonly, typed data crossing layer boundaries — no associative arrays standing in as pseudo-objects.</td></tr>
+                <tr><td><span class="chip observer">Observer (domain events)</span></td>
+                    <td>Both modules, event/listener pairs</td>
+                    <td>An action raises a fact; listeners react. Cross-module and cross-concern communication without direct coupling.</td></tr>
+            </tbody>
+        </table>
+
+        <h2 id="state-machine">State Machine + Guard</h2>
+        <p>
+            <code>TicketStatus::allowedTransitions()</code> defines the legal-move graph exactly
+            once; <code>TicketStateMachine::transition()</code> is the only method allowed to
+            assign <code>$ticket-&gt;status</code>, and it throws
+            <code>InvalidTicketTransition</code> on anything not in that graph.
+            <code>ApprovalChain::isFullyApproved()</code> is the guard on the one transition that
+            isn't unconditional — kept as a pure function precisely so it's testable without a
+            database. Full detail: <a href="state-machine.html">State Machine</a>.
+        </p>
+
+        <h2 id="outbox">Outbox</h2>
+        <p>
+            An approval decision must be durable the instant it commits, independent of whether
+            some external service happens to be up. Outbox turns "deliver this" into a row a
+            background process can pick up and retry indefinitely, rather than a call embedded in
+            the request/transaction that created the obligation. Two tables — current state vs.
+            full history — so "should I retry" is never answered by folding a log. Full detail:
+            <a href="dispatching-module.html#why-outbox">Dispatching Module → Why Outbox</a>.
+        </p>
+
+        <h2 id="adapter">Adapter</h2>
+        <p>
+            <code>HttpMessageTransport</code> is the only place in the codebase that knows HTTP
+            exists — status codes, response bodies, connection exceptions all get translated into
+            one <code>TransportResult</code> value object before anything else touches them. If
+            the external contract ever changed shape (a different auth header, a different
+            response format), only this one class would need to change; the domain's
+            understanding of "did delivery succeed" would not.
+        </p>
+
+        <h2 id="strategy">Strategy</h2>
+        <p>
+            <code>MessageTransportInterface</code> has exactly one method, which is what makes
+            substituting an entire implementation trivial and safe: <code>FakeMessageTransport</code>
+            is a real, second, currently-used implementation (not a hypothetical one) — swapped in
+            for the whole test suite via a container binding override, never via a
+            <code>app()-&gt;environment() === 'testing'</code> branch living inside domain code.
+            That's the concrete meaning of Liskov substitution here: the fake is interchangeable
+            everywhere the real one is used, including how failure is represented.
+        </p>
+
+        <h2 id="decorator">Decorator</h2>
+        <p>
+            <code>LoggingTransportDecorator</code> implements the exact same one-method interface
+            it wraps, so from <code>AttemptDeliveryAction</code>'s point of view there is no
+            difference between talking to a bare transport and talking to an audited one. Every
+            attempt gets an <code>outbox_attempts</code> row, success or failure, without a single
+            <code>OutboxAttempt::create()</code> call anywhere near the actual business logic —
+            the audit trail is a property of how the transport is composed, not something the
+            action remembers to do.
+        </p>
+
+        <h2 id="repository">Repository</h2>
+        <p>
+            <code>TicketRepositoryInterface</code> and <code>OutboxRepositoryInterface</code> are
+            narrow — five and four methods respectively, each one a real query the Application
+            layer actually needs, not a generic CRUD wrapper. Actions type-hint the interface, the
+            container resolves <code>EloquentTicketRepository</code>/<code>EloquentOutboxRepository</code>;
+            an in-memory fake implementing the same interface is what CLAUDE.md's testing section
+            asks for and what this shape makes possible without touching a database.
+        </p>
+
+        <h2 id="action">Action / Command</h2>
+        <p>
+            Every use case in both modules is one class with one <code>handle()</code> method and
+            a narrow constructor. This is the project's entire service layer — there is
+            deliberately no <code>TicketService</code>/<code>DispatchingService</code> class that
+            merely forwards to these actions (that would be a dead layer, and it would drag every
+            use case's dependencies into one fat constructor, so testing <code>create</code> would
+            mean mocking the transport). The one exception the codebase's own rules allow — a thin
+            <em>published contract</em> at a module boundary — is exactly what
+            <code>Modules/Ticketing/Listeners/HandOffToDispatch</code> calls into
+            (<code>QueueMessageAction</code>), not a service class standing in front of it.
+        </p>
+
+        <h2 id="policy">Policy</h2>
+        <p>
+            <code>TicketPolicy::decide()</code> is the single place "is this actor allowed to act
+            on this ticket at its current step" is answered — resolved through
+            <code>ApprovalChain::currentStep()</code>, the same class the state machine's guard
+            uses, so authorization and workflow logic can never disagree about what the current
+            step even is.
+        </p>
+
+        <h2 id="dto">DTO / value object</h2>
+        <p>
+            <code>CreateTicketData</code>, <code>ApprovalDecisionData</code>,
+            <code>BulkApprovalResult</code>, <code>TransportResult</code> — all
+            <code>readonly</code>, all typed. Crossing a layer boundary with a plain associative
+            array invites a typo in a key name to fail silently at runtime; a readonly DTO fails
+            at the type level instead.
+        </p>
+
+        <h2 id="observer">Observer (domain events)</h2>
+        <p>
+            Actions raise facts (<code>TicketApproved</code>, <code>TicketFullyApproved</code>,
+            <code>MessageDispatched</code>, ...); listeners react to them independently — logging,
+            notifying, and handing off to another module are three separate listeners reacting to
+            the same fact, not three responsibilities crammed into one action method. It's also
+            the literal mechanism the module boundary relies on: Dispatching firing an event and
+            Ticketing choosing to listen is how the two modules communicate without either one
+            importing the other's classes.
+        </p>
+
+        <div class="callout info">
+            <strong>Anti-pattern guard</strong>
+            Every pattern above has a real, currently-used second shape — not a speculative one
+            added to look sophisticated: <code>FakeMessageTransport</code> alongside
+            <code>HttpMessageTransport</code>, an in-memory repository fake alongside the Eloquent
+            one in tests, a human-driven transition alongside an outbox-event-driven one through
+            the same state machine. Nothing here is a pattern with exactly one implementation and
+            no foreseeable second one, and nothing wraps something the container already solves on
+            its own.
+        </div>
+
+        <footer class="docfoot">
+            See also: <a href="ticketing-module.html">Ticketing Module</a> and
+            <a href="dispatching-module.html">Dispatching Module</a> for the actual code behind
+            each entry above.
+        </footer>
+    </main>
+</div>
+
+</body>
+</html>

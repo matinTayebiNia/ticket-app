@@ -1,0 +1,305 @@
+/* Shared stylesheet for the ticketing app's architecture documentation.
+   No external requests: system font stack only, no CDN assets. */
+
+:root {
+    --accent: oklch(0.52 0.13 255);
+    --accent-hover: oklch(0.42 0.13 255);
+    --accent-soft: oklch(0.955 0.025 255);
+    --muted: oklch(0.54 0.015 260);
+    --txt: oklch(0.26 0.012 260);
+    --page-bg: oklch(0.985 0.002 260);
+    --panel-bg: #fff;
+    --card-border: oklch(0.9 0.006 260);
+    --input-border: oklch(0.86 0.008 260);
+    --danger: oklch(0.5 0.16 25);
+
+    --tone-amber-fg: oklch(0.42 0.09 70);
+    --tone-amber-bg: oklch(0.965 0.035 85);
+    --tone-amber-bd: oklch(0.86 0.07 80);
+    --tone-green-fg: oklch(0.4 0.09 155);
+    --tone-green-bg: oklch(0.96 0.03 155);
+    --tone-green-bd: oklch(0.86 0.06 155);
+    --tone-red-fg: oklch(0.44 0.13 25);
+    --tone-red-bg: oklch(0.965 0.022 25);
+    --tone-red-bd: oklch(0.87 0.05 25);
+    --tone-neutral-fg: oklch(0.42 0.012 260);
+    --tone-neutral-bg: oklch(0.96 0.005 260);
+    --tone-neutral-bd: oklch(0.9 0.006 260);
+
+    /* Pattern chip colors — one stable color per pattern, reused everywhere it's mentioned */
+    --p-statemachine: oklch(0.48 0.14 300);
+    --p-repository: oklch(0.48 0.12 230);
+    --p-action: oklch(0.46 0.1 190);
+    --p-outbox: oklch(0.5 0.15 25);
+    --p-adapter: oklch(0.46 0.12 155);
+    --p-strategy: oklch(0.5 0.13 70);
+    --p-decorator: oklch(0.5 0.14 320);
+    --p-policy: oklch(0.44 0.1 260);
+    --p-dto: oklch(0.5 0.02 260);
+    --p-observer: oklch(0.48 0.13 350);
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+    margin: 0;
+    background: var(--page-bg);
+    color: var(--txt);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { color: var(--accent-hover); text-decoration: underline; }
+
+code, pre, .mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+}
+
+code {
+    background: oklch(0.95 0.004 260);
+    border: 1px solid var(--card-border);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 0.88em;
+}
+
+pre {
+    background: oklch(0.2 0.012 260);
+    color: oklch(0.92 0.006 260);
+    border-radius: 10px;
+    padding: 16px 18px;
+    overflow-x: auto;
+    font-size: 13px;
+    line-height: 1.65;
+}
+pre code { background: none; border: none; padding: 0; color: inherit; }
+
+/* ---- Layout shell ---- */
+
+.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: var(--panel-bg);
+    border-bottom: 1px solid var(--card-border);
+    padding: 12px 24px;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+}
+.topbar .name { font-weight: 700; font-size: 15px; }
+.topbar .tag { color: var(--muted); font-size: 12.5px; }
+
+.shell {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    max-width: 1280px;
+    margin: 0 auto;
+    align-items: start;
+}
+
+.sidebar {
+    position: sticky;
+    top: 49px;
+    align-self: start;
+    height: calc(100vh - 49px);
+    overflow-y: auto;
+    padding: 24px 16px;
+    border-right: 1px solid var(--card-border);
+}
+.sidebar nav a {
+    display: block;
+    padding: 7px 10px;
+    border-radius: 8px;
+    color: var(--txt);
+    font-size: 13.5px;
+    margin-bottom: 2px;
+}
+.sidebar nav a:hover { background: oklch(0.96 0.005 260); text-decoration: none; }
+.sidebar nav a.current { background: var(--accent-soft); color: var(--accent-hover); font-weight: 600; }
+.sidebar .section-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    margin: 18px 10px 6px;
+}
+.sidebar .section-label:first-child { margin-top: 0; }
+
+main {
+    padding: 32px 40px 80px;
+    min-width: 0;
+}
+
+main h1 { font-size: 26px; margin: 0 0 6px; }
+main .lede { color: var(--muted); font-size: 14.5px; margin: 0 0 28px; max-width: 720px; }
+main h2 {
+    font-size: 19px;
+    margin: 40px 0 12px;
+    padding-top: 6px;
+    border-top: 1px solid var(--card-border);
+}
+main h2:first-of-type { border-top: none; padding-top: 0; }
+main h3 { font-size: 15.5px; margin: 24px 0 8px; }
+main p { max-width: 760px; }
+main ul, main ol { max-width: 760px; }
+main li { margin-bottom: 4px; }
+
+/* ---- Components ---- */
+
+.card {
+    background: var(--panel-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    margin: 16px 0;
+}
+
+.callout {
+    border: 1px solid var(--tone-amber-bd);
+    background: var(--tone-amber-bg);
+    color: var(--tone-amber-fg);
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-size: 13.5px;
+    margin: 16px 0;
+    max-width: 760px;
+}
+.callout.danger { border-color: var(--tone-red-bd); background: var(--tone-red-bg); color: var(--tone-red-fg); }
+.callout.info { border-color: var(--input-border); background: oklch(0.975 0.003 260); color: var(--txt); }
+.callout strong { display: block; margin-bottom: 3px; }
+
+table {
+    border-collapse: collapse;
+    width: 100%;
+    max-width: 900px;
+    margin: 12px 0 20px;
+    font-size: 13.5px;
+}
+th, td {
+    text-align: left;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--card-border);
+    vertical-align: top;
+}
+thead th {
+    background: oklch(0.975 0.003 260);
+    font-weight: 600;
+    font-size: 12.5px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+tbody tr:nth-child(even) { background: oklch(0.99 0.001 260); }
+td code, th code { white-space: nowrap; }
+
+/* Pattern chips */
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #fff;
+    white-space: nowrap;
+}
+.chip.state-machine { background: var(--p-statemachine); }
+.chip.repository { background: var(--p-repository); }
+.chip.action { background: var(--p-action); }
+.chip.outbox { background: var(--p-outbox); }
+.chip.adapter { background: var(--p-adapter); }
+.chip.strategy { background: var(--p-strategy); }
+.chip.decorator { background: var(--p-decorator); }
+.chip.policy { background: var(--p-policy); }
+.chip.dto { background: var(--p-dto); }
+.chip.observer { background: var(--p-observer); }
+
+/* Status/tone badges, matching the app's own StatusBadge tokens */
+.tone {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 500;
+    border: 1px solid;
+}
+.tone.amber { color: var(--tone-amber-fg); background: var(--tone-amber-bg); border-color: var(--tone-amber-bd); }
+.tone.green { color: var(--tone-green-fg); background: var(--tone-green-bg); border-color: var(--tone-green-bd); }
+.tone.red { color: var(--tone-red-fg); background: var(--tone-red-bg); border-color: var(--tone-red-bd); }
+.tone.neutral { color: var(--tone-neutral-fg); background: var(--tone-neutral-bg); border-color: var(--tone-neutral-bd); }
+
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-width: 900px; }
+@media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+.next-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+    max-width: 900px;
+    margin: 16px 0 8px;
+}
+.next-links a {
+    display: block;
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    color: var(--txt);
+}
+.next-links a:hover { border-color: var(--accent); text-decoration: none; }
+.next-links .t { font-weight: 600; font-size: 13.5px; display: block; margin-bottom: 2px; }
+.next-links .d { color: var(--muted); font-size: 12.5px; }
+
+/* Diagram wrapper */
+.diagram {
+    background: var(--panel-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    padding: 20px;
+    margin: 16px 0 24px;
+    max-width: 900px;
+    overflow-x: auto;
+}
+.diagram svg text { font-family: inherit; }
+
+.step-list { counter-reset: step; list-style: none; padding: 0; max-width: 760px; }
+.step-list > li {
+    counter-increment: step;
+    position: relative;
+    padding: 2px 0 10px 34px;
+    margin: 0;
+}
+.step-list > li::before {
+    content: counter(step);
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent-hover);
+    font-size: 12px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+}
+
+.field-table code { color: var(--accent-hover); }
+
+footer.docfoot {
+    max-width: 760px;
+    margin-top: 48px;
+    padding-top: 16px;
+    border-top: 1px solid var(--card-border);
+    color: var(--muted);
+    font-size: 12.5px;
+}

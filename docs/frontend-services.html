@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frontend Services — Ticketing System Architecture</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<div class="topbar">
+    <span class="name">Ticketing System</span>
+    <span class="tag">Architecture &amp; Implementation Documentation</span>
+</div>
+
+<div class="shell">
+    <aside class="sidebar">
+        <nav>
+            <div class="section-label">Overview</div>
+            <a href="index.html">Introduction</a>
+            <div class="section-label">Core Design</div>
+            <a href="state-machine.html">State Machine</a>
+            <a href="design-patterns.html">Design Patterns</a>
+            <div class="section-label">Modules</div>
+            <a href="ticketing-module.html">Ticketing Module</a>
+            <a href="dispatching-module.html">Dispatching Module</a>
+            <div class="section-label">Frontend</div>
+            <a href="frontend-services.html" class="current">Frontend Services</a>
+        </nav>
+    </aside>
+
+    <main>
+        <h1>Frontend Services</h1>
+        <p class="lede">
+            The ticket list and ticket detail views are Vue 3 (Composition API,
+            <code>&lt;script setup&gt;</code>) consuming the internal JSON API — Blade provides only
+            the shell and the mount point, per CLAUDE.md §2.5. This page documents the one Axios
+            wrapper every request goes through, the three composables that hold fetch/list state,
+            how each page uses them, and the exact API contract between the Vue layer and the
+            Laravel backend.
+        </p>
+
+        <h2 id="api-js"><code>services/api.js</code></h2>
+        <pre><code>import axios from 'axios';
+
+const api = axios.create({
+    baseURL: '/api/v1',
+    withCredentials: true,
+    withXSRFToken: true,
+    headers: { Accept: 'application/json' },
+});
+
+api.interceptors.response.use(
+    (response) =&gt; response,
+    (error) =&gt; {
+        const normalized = {
+            status: error.response?.status ?? 0,
+            message: error.response?.data?.message ?? 'ارتباط با سرور برقرار نشد.',
+            errors: error.response?.data?.errors,
+        };
+        return Promise.reject(normalized);
+    },
+);
+
+export default api;</code></pre>
+        <p>The whole wrapper, in full — it's short on purpose. What it does and doesn't do:</p>
+        <ul>
+            <li><strong>One Axios instance</strong>, default-exported, exposing the full stock
+                instance API directly (<code>api.get</code>, <code>api.post</code>, ...) — no
+                custom method layer on top.</li>
+            <li><strong><code>baseURL: '/api/v1'</code></strong> — every call in the app is
+                relative to this (e.g. <code>api.get('/tickets')</code> →
+                <code>GET /api/v1/tickets</code>).</li>
+            <li><strong>Cookie/session auth</strong>, not a token flow: <code>withCredentials</code>
+                sends the session cookie, <code>withXSRFToken</code> is Axios's built-in behavior
+                of reading the <code>XSRF-TOKEN</code> cookie Laravel sets and attaching it as the
+                <code>X-XSRF-TOKEN</code> request header automatically. <strong>There is no manual
+                CSRF interceptor</strong> — Axios's own flag is doing all of it.</li>
+            <li><strong>One response interceptor</strong>, on failure only, normalizes every
+                rejection to a plain <code>{status, message, errors}</code> object.
+                <code>status: 0</code> specifically means the request never reached the server at
+                all (network failure) — the Persian fallback message covers that case.
+                <code>errors</code> is Laravel's standard 422 validation bag
+                (<code>Record&lt;string, string[]&gt;</code>), left <code>undefined</code> for
+                every other status.</li>
+            <li><strong>No automatic 401/403 handling</strong> — no redirect, no toast. Every
+                caller pattern-matches <code>err.status</code> itself. This is a deliberate
+                minimalism: the interceptor's job is normalizing the error shape, not deciding
+                what a 403 should mean on a given page (a 403 on a ticket detail page means
+                something different from a 403 on an approve action).</li>
+        </ul>
+
+        <h3>How to use it — the recipe</h3>
+        <p>Grounded in <code>TicketCreate.vue</code>'s real two-step submit flow:</p>
+        <pre><code>import api from '../../services/api';
+
+async function submit() {
+    try {
+        const upload = await api.post('/media-files', formData);       // multipart, step 1
+        const ticket = await api.post('/tickets', {                    // step 2
+            title, description,
+            attachment_uuid: upload.data.data.uuid,
+        });
+        window.location.href = `/tickets/${ticket.data.data.id}`;
+    } catch (err) {
+        if (err.status === 422 &amp;&amp; err.errors) {
+            errors.value = err.errors;              // render field-by-field, next to each input
+        } else {
+            generalError.value = err.message;        // generic banner
+        }
+    }
+}</code></pre>
+        <p>
+            Every composable and page in the app follows this same shape: import the shared
+            instance, call it directly, branch on <code>err.status</code> in the catch block —
+            never a second wrapper, never a URL built by string-concatenating a base somewhere
+            else.
+        </p>
+
+        <h2 id="composables">Composables</h2>
+        <p>
+            Each of the three list/detail composables implements CLAUDE.md §17's required
+            three-state (or four-state, where a list can also be legitimately empty) pattern:
+            <code>loading</code> while the request is in flight, <code>error</code> on failure
+            with a retry path, <code>empty</code> when the list genuinely has zero rows, and
+            <code>ok</code> once real data is in hand.
+        </p>
+
+        <h3><code>useTicketList.ts</code> — used by <code>TicketList.vue</code></h3>
+        <table>
+            <thead><tr><th>State</th><th>Functions</th><th>Endpoint</th></tr></thead>
+            <tbody>
+                <tr>
+                    <td><code>tickets, meta, view (loading|ok|empty|error), errorMessage, filter, page</code></td>
+                    <td><code>load()</code>, <code>setFilter(next)</code> (resets page to 1), <code>goToPage(p)</code> (bounds-checked)</td>
+                    <td><code>GET /tickets?page=&amp;status=</code></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h3><code>useTicketDetail.ts</code> — used by <code>TicketDetail.vue</code></h3>
+        <table>
+            <thead><tr><th>State</th><th>Functions</th><th>Endpoints</th></tr></thead>
+            <tbody>
+                <tr>
+                    <td><code>ticket, view (loading|ok|error), errorMessage, errorStatus, deciding, decideErrors</code></td>
+                    <td><code>load()</code>, <code>approve()</code>, <code>reject(reason)</code> — both return a boolean and re-<code>load()</code> on success rather than mutating local state optimistically</td>
+                    <td><code>GET /tickets/{id}</code> · <code>POST /admin/tickets/{id}/approve</code> · <code>POST /admin/tickets/{id}/reject</code></td>
+                </tr>
+            </tbody>
+        </table>
+        <p>
+            <code>errorStatus</code> exists specifically so the page can special-case a 403
+            ("you don't have access to this ticket") with different copy and no retry button,
+            versus a generic load failure. The approve/reject endpoints are always the
+            <code>/admin/...</code> path even for the ticket owner's own read-only view of the
+            same page — the decide UI itself is only rendered when the server-computed
+            <code>ticket.can_decide</code> is true, so a non-admin viewer never has a reason to
+            call them.
+        </p>
+
+        <h3><code>useAdminQueue.ts</code> — used by <code>AdminQueue.vue</code></h3>
+        <table>
+            <thead><tr><th>State</th><th>Functions</th><th>Endpoints</th></tr></thead>
+            <tbody>
+                <tr>
+                    <td><code>queue, view, errorMessage, selected (Set), bulkResult, bulkBusy, allChecked</code></td>
+                    <td><code>load()</code>, <code>toggle(id)</code>, <code>toggleAll()</code>, <code>clearSelection()</code>, <code>bulkApprove()</code>, <code>clearBulkResult()</code></td>
+                    <td><code>GET /admin/tickets</code> · <code>POST /admin/tickets/bulk-approve</code></td>
+                </tr>
+            </tbody>
+        </table>
+        <p>
+            <code>bulkResult</code> holds <code>{approved_ticket_ids, skipped_ticket_ids}</code>
+            straight from the API — the partial-success summary bar in the UI (not a bare toast)
+            is a direct rendering of this, matching the backend's "skipped and reported" contract
+            from <a href="ticketing-module.html#application">BulkApproveTicketsAction</a>.
+        </p>
+
+        <h2 id="pages">Pages</h2>
+        <table>
+            <thead><tr><th>Page</th><th>Composable</th><th>Notes</th></tr></thead>
+            <tbody>
+                <tr><td><code>TicketList.vue</code></td><td><code>useTicketList()</code></td>
+                    <td>Filter pills, table + pagination, three-state rendering via <code>SkeletonRows</code>/<code>StateCard</code>.</td></tr>
+                <tr><td><code>TicketDetail.vue</code></td><td><code>useTicketDetail(props.ticketId)</code></td>
+                    <td>Metadata card, approval-chain pills, timeline, decide panel gated on <code>can_decide</code>.</td></tr>
+                <tr><td><code>AdminQueue.vue</code></td><td><code>useAdminQueue()</code></td>
+                    <td>Checkbox selection + sticky bulk-action bar shown only when a selection exists.</td></tr>
+                <tr><td><code>TicketCreate.vue</code></td><td><strong>none</strong> — calls <code>api</code> directly</td>
+                    <td>A one-shot two-request flow (upload, then create) has no ongoing list/fetch state to justify a composable; local <code>ref</code>s are enough.</td></tr>
+            </tbody>
+        </table>
+
+        <h2 id="entries">Entries &amp; Blade↔Vue wiring</h2>
+        <p>
+            Four Vite entries, each mounting one page component to a plain <code>#app</code> div.
+            Two take no props, two read <code>data-*</code> attributes off the mount element —
+            Blade never embeds ticket data itself, only the identifiers the Vue app needs before
+            it can fetch for itself:
+        </p>
+        <pre><code>// entries/tickets-index.ts — no props
+import { createApp } from 'vue';
+import TicketList from '../pages/TicketList.vue';
+createApp(TicketList).mount('#app');</code></pre>
+        <pre><code>// entries/tickets-detail.ts — reads data-* attrs
+import { createApp } from 'vue';
+import TicketDetail from '../pages/TicketDetail.vue';
+
+const el = document.getElementById('app') as HTMLElement;
+
+createApp(TicketDetail, {
+    ticketId: Number(el.dataset.ticketId),
+    backHref: el.dataset.backHref ?? '/tickets',
+    backLabel: el.dataset.backLabel ?? 'تیکت‌های من',
+}).mount(el);</code></pre>
+        <p>
+            The matching Blade view: <code>&lt;div id="app" data-ticket-id="{{ $ticketId }}"
+            data-back-href="{{ $backHref }}" data-back-label="{{ $backLabel }}"&gt;</code>.
+            <code>$backHref</code>/<code>$backLabel</code> are computed server-side in
+            <code>TicketPageController::show()</code> based on whether the viewer is an admin —
+            the same Blade view and Vue entry serve both <code>tickets.show</code>
+            (<code>/tickets/{ticket}</code>) and <code>admin.tickets.show</code>
+            (<code>/admin/tickets/{ticket}</code>). <code>admin-tickets-index.ts</code> follows
+            the identical one-attribute pattern for <code>data-step-name</code>.
+        </p>
+
+        <h2 id="contract">Full API contract</h2>
+        <table>
+            <thead><tr><th>Caller</th><th>Method + path</th><th>Body</th></tr></thead>
+            <tbody>
+                <tr><td><code>useTicketList</code></td><td><code>GET /tickets</code></td><td>query: <code>page, status</code></td></tr>
+                <tr><td><code>useTicketDetail.load</code></td><td><code>GET /tickets/{ticket}</code></td><td>—</td></tr>
+                <tr><td><code>useTicketDetail.approve</code></td><td><code>POST /admin/tickets/{ticket}/approve</code></td><td>—</td></tr>
+                <tr><td><code>useTicketDetail.reject</code></td><td><code>POST /admin/tickets/{ticket}/reject</code></td><td><code>{reason}</code></td></tr>
+                <tr><td><code>useAdminQueue.load</code></td><td><code>GET /admin/tickets</code></td><td>—</td></tr>
+                <tr><td><code>useAdminQueue.bulkApprove</code></td><td><code>POST /admin/tickets/bulk-approve</code></td><td><code>{ticket_ids: number[]}</code></td></tr>
+                <tr><td><code>TicketCreate.vue</code> (step 1)</td><td><code>POST /media-files</code></td><td>multipart <code>FormData</code>, field <code>file</code></td></tr>
+                <tr><td><code>TicketCreate.vue</code> (step 2)</td><td><code>POST /tickets</code></td><td><code>{title, description, attachment_uuid}</code>, throttled</td></tr>
+            </tbody>
+        </table>
+        <p>
+            All paths above are relative to <code>api.js</code>'s <code>baseURL: '/api/v1'</code>.
+            Full field-level shape of what these return: see
+            <a href="ticketing-module.html#http">Ticketing Module → Http → Resources</a>.
+        </p>
+
+        <h2 id="tokens">Design tokens</h2>
+        <p>
+            <code>resources/js/ticketing/design/tokens.ts</code> is the single place color/label
+            decisions live for the frontend — <code>tone()</code>, <code>pill()</code>,
+            <code>chip()</code>, <code>statusView()</code>, <code>logActionView()</code>,
+            <code>faDigits()</code> all return literal Tailwind class strings from static lookup
+            tables (Tailwind's JIT scanner needs whole class names as literal text, so nothing
+            here builds a class name via string interpolation). Every status badge, filter pill,
+            and timeline glyph in the four pages above is styled by calling one of these
+            functions, never by writing a color directly in a component.
+        </p>
+
+        <footer class="docfoot">
+            See also: <a href="ticketing-module.html">Ticketing Module</a> for the backend side of
+            every endpoint on this page.
+        </footer>
+    </main>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>State Machine — Ticketing System Architecture</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<div class="topbar">
+    <span class="name">Ticketing System</span>
+    <span class="tag">Architecture &amp; Implementation Documentation</span>
+</div>
+
+<div class="shell">
+    <aside class="sidebar">
+        <nav>
+            <div class="section-label">Overview</div>
+            <a href="index.html">Introduction</a>
+            <div class="section-label">Core Design</div>
+            <a href="state-machine.html" class="current">State Machine</a>
+            <a href="design-patterns.html">Design Patterns</a>
+            <div class="section-label">Modules</div>
+            <a href="ticketing-module.html">Ticketing Module</a>
+            <a href="dispatching-module.html">Dispatching Module</a>
+            <div class="section-label">Frontend</div>
+            <a href="frontend-services.html">Frontend Services</a>
+        </nav>
+    </aside>
+
+    <main>
+        <h1>Why a State Machine</h1>
+        <p class="lede">
+            The ticket lifecycle is enforced by an explicit state machine
+            (<code>Modules/Ticketing/Domain/StateMachine/TicketStateMachine.php</code>), not by
+            a status column that any code path can overwrite. This page explains the transition
+            graph, the one non-obvious edge that's missing on purpose, the guard that decides
+            when a ticket may leave <code>Pending</code>, and why this design was chosen over
+            the more common shortcut of scattering <code>if ($status === ...)</code> checks
+            through controllers and actions.
+        </p>
+
+        <h2>The five states and the legal transitions</h2>
+        <p>
+            <code>TicketStatus</code> is intentionally <strong>level-agnostic</strong> — it has
+            no idea whether the current approval step is Level 1 or Level 27. It only answers
+            "where is this ticket in its lifecycle," never "which admin level is acting."
+        </p>
+
+        <div class="diagram">
+            <svg viewBox="0 0 780 320" width="100%" role="img" aria-label="Ticket status transition diagram">
+                <defs>
+                    <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                        <path d="M0,0 L10,5 L0,10 z" fill="oklch(0.52 0.13 255)" />
+                    </marker>
+                    <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                        <path d="M0,0 L10,5 L0,10 z" fill="oklch(0.5 0.16 25)" />
+                    </marker>
+                    <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                        <path d="M0,0 L10,5 L0,10 z" fill="oklch(0.42 0.09 70)" />
+                    </marker>
+                </defs>
+
+                <!-- Pending -->
+                <rect x="30" y="30" width="150" height="56" rx="10" fill="oklch(0.965 0.035 85)" stroke="oklch(0.86 0.07 80)" stroke-width="1.5"/>
+                <text x="105" y="63" text-anchor="middle" font-size="13.5" font-weight="700" fill="oklch(0.42 0.09 70)">Pending</text>
+
+                <!-- Dispatching -->
+                <rect x="300" y="30" width="150" height="56" rx="10" fill="oklch(0.965 0.035 85)" stroke="oklch(0.86 0.07 80)" stroke-width="1.5"/>
+                <text x="375" y="63" text-anchor="middle" font-size="13.5" font-weight="700" fill="oklch(0.42 0.09 70)">Dispatching</text>
+
+                <!-- Dispatched (terminal) -->
+                <rect x="580" y="30" width="160" height="56" rx="10" fill="oklch(0.96 0.03 155)" stroke="oklch(0.42 0.11 155)" stroke-width="2"/>
+                <text x="660" y="55" text-anchor="middle" font-size="13.5" font-weight="700" fill="oklch(0.4 0.09 155)">Dispatched</text>
+                <text x="660" y="72" text-anchor="middle" font-size="10" fill="oklch(0.4 0.09 155)">terminal</text>
+
+                <!-- Rejected (terminal) -->
+                <rect x="30" y="230" width="150" height="56" rx="10" fill="oklch(0.965 0.022 25)" stroke="oklch(0.52 0.16 25)" stroke-width="2"/>
+                <text x="105" y="255" text-anchor="middle" font-size="13.5" font-weight="700" fill="oklch(0.44 0.13 25)">Rejected</text>
+                <text x="105" y="272" text-anchor="middle" font-size="10" fill="oklch(0.44 0.13 25)">terminal</text>
+
+                <!-- DispatchFailed -->
+                <rect x="300" y="230" width="150" height="56" rx="10" fill="oklch(0.965 0.022 25)" stroke="oklch(0.52 0.16 25)" stroke-width="1.5"/>
+                <text x="375" y="263" text-anchor="middle" font-size="13.5" font-weight="700" fill="oklch(0.44 0.13 25)">DispatchFailed</text>
+
+                <!-- Pending -> Rejected -->
+                <line x1="90" y1="86" x2="90" y2="226" stroke="oklch(0.5 0.16 25)" stroke-width="1.6" marker-end="url(#a2)"/>
+                <text x="35" y="160" font-size="11" fill="oklch(0.5 0.16 25)" transform="rotate(-90 35 160)">reject (mandatory reason)</text>
+
+                <!-- Pending -> Dispatching -->
+                <line x1="180" y1="58" x2="296" y2="58" stroke="oklch(0.52 0.13 255)" stroke-width="1.8" marker-end="url(#a1)"/>
+                <text x="238" y="48" text-anchor="middle" font-size="10.5" fill="oklch(0.52 0.13 255)">guard: last step</text>
+                <text x="238" y="49" text-anchor="middle" font-size="10.5" fill="oklch(0.52 0.13 255)" dy="10">approved</text>
+
+                <!-- Dispatching -> Dispatched -->
+                <line x1="450" y1="58" x2="576" y2="58" stroke="oklch(0.42 0.11 155)" stroke-width="1.8" marker-end="url(#a1)"/>
+                <text x="513" y="48" text-anchor="middle" font-size="10.5" fill="oklch(0.4 0.09 155)">delivery succeeded</text>
+
+                <!-- Dispatching -> DispatchFailed -->
+                <line x1="375" y1="86" x2="375" y2="226" stroke="oklch(0.5 0.16 25)" stroke-width="1.6" marker-end="url(#a2)"/>
+                <text x="382" y="160" font-size="11" fill="oklch(0.5 0.16 25)">delivery failed</text>
+
+                <!-- DispatchFailed -> Dispatching (retry, curved) -->
+                <path d="M 450 250 C 560 250, 560 90, 454 62" fill="none" stroke="oklch(0.42 0.09 70)" stroke-width="1.6" marker-end="url(#a3)"/>
+                <text x="560" y="160" text-anchor="middle" font-size="10.5" fill="oklch(0.42 0.09 70)">retry (hourly)</text>
+
+                <!-- Note: no direct DispatchFailed -> Dispatched edge -->
+                <text x="30" y="300" font-size="11" fill="oklch(0.54 0.015 260)">Note: no direct DispatchFailed → Dispatched edge — a successful retry re-enters</text>
+                <text x="30" y="314" font-size="11" fill="oklch(0.54 0.015 260)">Dispatching first, then follows the normal success edge.</text>
+            </svg>
+        </div>
+
+        <table>
+            <thead><tr><th>From</th><th>Allowed to</th></tr></thead>
+            <tbody>
+                <tr><td><code>Pending</code></td><td><code>Rejected</code>, <code>Dispatching</code></td></tr>
+                <tr><td><code>Dispatching</code></td><td><code>Dispatched</code>, <code>DispatchFailed</code></td></tr>
+                <tr><td><code>DispatchFailed</code></td><td><code>Dispatching</code></td></tr>
+                <tr><td><code>Rejected</code></td><td><em>none — terminal</em></td></tr>
+                <tr><td><code>Dispatched</code></td><td><em>none — terminal</em></td></tr>
+            </tbody>
+        </table>
+
+        <div class="callout">
+            <strong>The missing edge is deliberate</strong>
+            There is no direct <code>DispatchFailed → Dispatched</code> transition. A ticket that
+            failed delivery must re-enter <code>Dispatching</code> before it can reach
+            <code>Dispatched</code> again — even on a retry that ultimately succeeds. This is why
+            <code>Modules/Ticketing/Listeners/RecordStatusChange</code> explicitly steps through
+            <code>Dispatching</code> as an intermediate hop when reprocessing a
+            <code>MessageDispatched</code> event for a ticket currently sitting in
+            <code>DispatchFailed</code> — skipping that hop would throw
+            <code>InvalidTicketTransition</code>.
+        </div>
+
+        <h2>One choke point for every write</h2>
+        <p>
+            <code>TicketStateMachine::transition()</code> is the only method anywhere in the
+            codebase permitted to assign <code>$ticket-&gt;status</code>:
+        </p>
+        <pre><code>public function transition(Ticket $ticket, TicketStatus $to): void
+{
+    if (! $ticket-&gt;status-&gt;canTransitionTo($to)) {
+        throw InvalidTicketTransition::fromTo($ticket-&gt;status, $to);
+    }
+
+    $ticket-&gt;status = $to;
+}</code></pre>
+        <p>
+            It mutates only the in-memory model — persistence (<code>$ticket-&gt;save()</code>)
+            is left to the caller so the status write can land in the same database transaction
+            as other column changes (e.g. <code>current_step_order</code>). Three call sites use
+            it, and only three:
+        </p>
+        <ul>
+            <li><code>ApproveTicketAction</code> — transitions <code>Pending → Dispatching</code>
+                only when the guard says the chain is complete.</li>
+            <li><code>RejectTicketAction</code> — transitions <code>Pending → Rejected</code>.</li>
+            <li><code>RecordStatusChange</code> — transitions
+                <code>Dispatching ↔ Dispatched/DispatchFailed</code> in response to outbox
+                delivery events.</li>
+        </ul>
+        <p>
+            Every one of them goes through <code>canTransitionTo()</code> first. An illegal move
+            from any of the three — a stray direct assignment, a bug, a bad event replay — throws
+            <code>InvalidTicketTransition</code> instead of silently corrupting the ticket's
+            state. This is the concrete meaning of CLAUDE.md's rule: "no code anywhere assigns
+            <code>$ticket-&gt;status</code> directly."
+        </p>
+
+        <h2>The guard on <code>Pending → Dispatching</code></h2>
+        <p>
+            Leaving <code>Pending</code> for <code>Dispatching</code> is not a free transition —
+            it is gated by whether the approval pointer has passed the last configured step:
+        </p>
+        <pre><code>// ApprovalChain
+public function isFullyApproved(int $currentStepOrder, int $maxStepOrder): bool
+{
+    return $currentStepOrder &gt; $maxStepOrder;
+}</code></pre>
+        <p>
+            This is deliberately a pure function over two integers, not a method that queries
+            the database itself. That's what lets it be unit-tested in complete isolation —
+            "false while steps remain, true once the pointer passes the last step" — without a
+            database connection, a ticket, or an approval chain fixture. The dispatch decision
+            itself is raised as the domain event <code>TicketFullyApproved</code>, fired the
+            moment <code>ApproveTicketAction</code> sees this guard flip to <code>true</code>. It
+            is <strong>never derived by scanning and folding <code>ticket_logs</code></strong> at
+            decision time — the guard reads a live pointer, not a log.
+        </p>
+        <p>
+            Because the guard is pure data (<code>ApprovalStep::maxOrder()</code> is just
+            <code>MAX(order)</code> over configuration rows), the approval chain's length is not
+            hard-coded anywhere in Domain or Application code. Adding a Level 3 approver is one
+            seeder row — see
+            <a href="ticketing-module.html#database">Ticketing Module → Database</a> for the
+            seeder that proves this.
+        </p>
+
+        <h2>Concurrency: a lock and a unique index, not either/or</h2>
+        <p>
+            Every decision action (<code>ApproveTicketAction</code>, <code>RejectTicketAction</code>,
+            and <code>RecordStatusChange</code>) wraps its work in <code>DB::transaction()</code>
+            and begins by row-locking the ticket:
+        </p>
+        <pre><code>$ticket = $tickets-&gt;lockForUpdate($ticketId); // SELECT ... FOR UPDATE, held for the transaction</code></pre>
+        <p>
+            Without that lock, two concurrent approvals on the same ticket's final step could
+            both read "the chain is not yet complete," both advance the pointer, and both
+            conclude independently that <em>they</em> were the one who completed it — queuing
+            two outbox messages for one ticket. The lock serializes exactly this race.
+        </p>
+        <p>
+            A second, independent defense sits at the database layer: <code>ticket_logs.
+            approval_dedup_key</code> holds <code>"{ticket_id}:{approval_step_id}"</code> for
+            approved rows and <code>NULL</code> for everything else, under a
+            <strong>unique index</strong>. MySQL permits multiple <code>NULL</code>s in a unique
+            index, which gives partial-index behavior without needing actual partial-index
+            support — a database-level guarantee against double-approving the same step, even if
+            application logic somehow raced past the lock (a second connection, a retried
+            request, a bug). The two mechanisms are not redundant with each other by accident:
+            the lock prevents the race from happening; the unique index is what makes the
+            failure mode "the second write is rejected" instead of "silent data corruption" if it
+            ever does.
+        </p>
+
+        <h2>Why a state machine at all</h2>
+        <p>
+            A plain status column can record <em>where</em> a ticket is, but it can't by itself
+            answer <em>whether a given move from here is legal</em> — that logic has to live
+            somewhere, and the common failure mode is letting it leak into every caller as a
+            scattered <code>if ($ticket-&gt;status === 'pending' &amp;&amp; ...)</code> check,
+            repeated slightly differently in a controller here, an action there, a listener
+            somewhere else. CLAUDE.md states the operating rule directly: "If you find yourself
+            writing a third conditional on <code>status</code>... stop — that logic belongs in
+            the state machine."
+        </p>
+        <p>
+            Centralizing <code>allowedTransitions()</code> in the enum and funneling every
+            mutation through <code>TicketStateMachine::transition()</code> means the legal-move
+            graph is defined exactly once, and enforced identically regardless of which of the
+            three very different callers is driving it — a human clicking "approve," a human
+            clicking "reject" with a reason, or an asynchronous outbox event arriving an hour
+            later on a queue worker. None of them can produce an illegal state; the exception
+            fires at the one choke point, not somewhere downstream where the bad state has
+            already been persisted.
+        </p>
+
+        <footer class="docfoot">
+            See also: <a href="ticketing-module.html">Ticketing Module</a> for the full action
+            walkthroughs that call this state machine, and
+            <a href="design-patterns.html">Design Patterns</a> for how this pattern relates to
+            the others in the codebase.
+        </footer>
+    </main>
+</div>
+
+</body>
+</html>

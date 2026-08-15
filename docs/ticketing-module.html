@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ticketing Module — Ticketing System Architecture</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<div class="topbar">
+    <span class="name">Ticketing System</span>
+    <span class="tag">Architecture &amp; Implementation Documentation</span>
+</div>
+
+<div class="shell">
+    <aside class="sidebar">
+        <nav>
+            <div class="section-label">Overview</div>
+            <a href="index.html">Introduction</a>
+            <div class="section-label">Core Design</div>
+            <a href="state-machine.html">State Machine</a>
+            <a href="design-patterns.html">Design Patterns</a>
+            <div class="section-label">Modules</div>
+            <a href="ticketing-module.html" class="current">Ticketing Module</a>
+            <a href="dispatching-module.html">Dispatching Module</a>
+            <div class="section-label">Frontend</div>
+            <a href="frontend-services.html">Frontend Services</a>
+        </nav>
+    </aside>
+
+    <main>
+        <h1><code>Modules/Ticketing</code></h1>
+        <p class="lede">
+            Owns ticket submission, the approval chain, and the audit log. This page mirrors the
+            module's own directory layout 1:1, so each section below maps to one folder under
+            <code>Modules/Ticketing/</code>.
+        </p>
+
+        <h2 id="domain">Domain</h2>
+
+        <h3><code>Enums/TicketStatus.php</code></h3>
+        <p>The state machine's vocabulary — full detail on
+            <a href="state-machine.html">State Machine</a>. Five cases, level-agnostic,
+            <code>allowedTransitions()</code>, <code>canTransitionTo()</code>,
+            <code>isTerminal()</code>, <code>label()</code>.</p>
+
+        <h3><code>Enums/TicketLogAction.php</code></h3>
+        <pre><code>enum TicketLogAction: string
+{
+    case Created           = 'created';
+    case Approved          = 'approved';
+    case Rejected          = 'rejected';
+    case DispatchQueued    = 'dispatch_queued';
+    case DispatchSucceeded = 'dispatch_succeeded';
+    case DispatchFailed    = 'dispatch_failed';
+}</code></pre>
+        <p>
+            No case encodes <em>which level</em> approved or rejected — that stays in
+            <code>ticket_logs</code> columns (<code>actor_id</code>, <code>actor_role</code>,
+            <code>approval_step_id</code>) instead. A case like <code>ApprovedByLevel1</code>
+            would hard-code a level count into the log the same way the design otherwise removes
+            it from <code>status</code>. In the current implementation,
+            <code>CreateTicketAction</code>/<code>ApproveTicketAction</code>/
+            <code>RejectTicketAction</code> write <code>Created</code>/<code>Approved</code>/
+            <code>Rejected</code>; <code>DispatchQueued</code> and <code>DispatchSucceeded</code>
+            are reserved cases not currently written by any action (dispatch-side status changes
+            update <code>tickets.status</code> via <code>RecordStatusChange</code>, without adding
+            a new <code>ticket_logs</code> row).
+        </p>
+
+        <h3><code>Enums/UserRole.php</code></h3>
+        <p><code>User</code>, <code>AdminLevel1</code>, <code>AdminLevel2</code> —
+            <code>isAdmin()</code> returns <code>$this !== self::User</code>; Persian
+            <code>label()</code> for each.</p>
+
+        <h3><code>StateMachine/</code></h3>
+        <p>
+            <code>TicketStateMachine</code> and <code>ApprovalChain</code> — the mechanics behind
+            every legal/illegal move and the <code>Pending → Dispatching</code> guard. Full
+            explanation with code on the <a href="state-machine.html">State Machine</a> page.
+        </p>
+
+        <h3>Events</h3>
+        <table>
+            <thead><tr><th>Event</th><th>Payload</th><th>Fired by</th><th>When</th></tr></thead>
+            <tbody>
+                <tr><td><code>TicketSubmitted</code></td><td><code>Ticket $ticket</code></td>
+                    <td><code>CreateTicketAction</code></td><td>After the creation transaction commits</td></tr>
+                <tr><td><code>TicketApproved</code></td><td><code>Ticket, ApprovalStep, User</code></td>
+                    <td><code>ApproveTicketAction</code></td><td>After every single-step approval, including non-final ones</td></tr>
+                <tr><td><code>TicketFullyApproved</code></td><td><code>Ticket $ticket</code></td>
+                    <td><code>ApproveTicketAction</code></td><td>Only when the pointer passes the last configured step in that call</td></tr>
+                <tr><td><code>TicketRejected</code></td><td><code>Ticket, ApprovalStep, User, string $reason</code></td>
+                    <td><code>RejectTicketAction</code></td><td>After the rejection transaction commits</td></tr>
+            </tbody>
+        </table>
+
+        <h3>Exceptions</h3>
+        <table>
+            <thead><tr><th>Exception</th><th>Thrown when</th></tr></thead>
+            <tbody>
+                <tr><td><code>InvalidTicketTransition</code></td>
+                    <td>An illegal move is attempted through <code>TicketStateMachine</code>, or an approve/reject
+                    call finds no current step (the chain is already exhausted for this ticket).</td></tr>
+                <tr><td><code>StepNotAssignableToActor</code></td>
+                    <td><code>ApprovalChain::assertAssignable()</code> finds the acting user's role doesn't match
+                    the current step's <code>required_role</code> — covers both out-of-order approval
+                    <em>and</em> duplicate approval (the step already advanced past that actor).</td></tr>
+            </tbody>
+        </table>
+
+        <h3><code>Contracts/TicketRepositoryInterface.php</code></h3>
+        <pre><code>interface TicketRepositoryInterface
+{
+    public function findOrFail(int $id): Ticket;
+    public function lockForUpdate(int $id): Ticket;
+    public function create(int $userId, string $title, string $description): Ticket;
+    public function paginateForUser(int $userId, ?TicketStatus $status, int $perPage): LengthAwarePaginator;
+    public function paginateForStep(int $stepOrder, ?TicketStatus $status, int $perPage): LengthAwarePaginator;
+}</code></pre>
+
+        <h2 id="application">Application</h2>
+        <p>
+            One Action per use case, one <code>handle()</code> method each — this project's
+            service layer (see <a href="design-patterns.html">Design Patterns → Action/Command</a>).
+        </p>
+
+        <h3><code>CreateTicketAction</code></h3>
+        <ol class="step-list">
+            <li>Inside <code>DB::transaction()</code>: create the ticket via the repository
+                (status <code>Pending</code>, <code>current_step_order = 1</code>).</li>
+            <li>Attach the already-uploaded attachment by UUID to the
+                <code>ticket_attachment</code> media collection.</li>
+            <li>Insert a <code>TicketLog</code> row: <code>action = Created</code>,
+                <code>to_status = Pending</code>, <code>sequence = TicketLog::nextSequenceFor(...)</code>.</li>
+            <li>After commit: fire <code>TicketSubmitted</code>.</li>
+        </ol>
+
+        <h3><code>ApproveTicketAction</code></h3>
+        <p>Deps: <code>TicketRepositoryInterface</code>, <code>ApprovalChain</code>, <code>TicketStateMachine</code>.
+           Entirely inside one transaction:</p>
+        <ol class="step-list">
+            <li><code>lockForUpdate($ticketId)</code> — pessimistic row lock for the duration of the transaction.</li>
+            <li>Resolve the current step via <code>ApprovalChain::currentStep()</code>; if none,
+                throw <code>InvalidTicketTransition</code> (chain already exhausted).</li>
+            <li><code>assertAssignable($step, $actor-&gt;role)</code> — role must match
+                <code>$step-&gt;required_role</code>, or throw <code>StepNotAssignableToActor</code>.</li>
+            <li>Increment <code>current_step_order</code>.</li>
+            <li>Evaluate the guard: <code>isFullyApproved(current_step_order, ApprovalStep::maxOrder())</code>.</li>
+            <li>If fully approved, transition the ticket to <code>Dispatching</code> via the state machine
+                (otherwise it stays <code>Pending</code>).</li>
+            <li>Insert a <code>TicketLog</code> row with <code>approval_dedup_key =
+                "{ticket_id}:{step_id}"</code> — the DB-level guard against double-approving this step.</li>
+            <li>Save the ticket.</li>
+            <li>After commit: fire <code>TicketApproved</code>; if fully approved, also fire
+                <code>TicketFullyApproved</code>.</li>
+        </ol>
+
+        <h3><code>RejectTicketAction</code></h3>
+        <p>Same shape as approve, up through step 3, then:</p>
+        <ol class="step-list">
+            <li>Set <code>rejected_at_step_id</code> to the current step.</li>
+            <li>Transition to <code>Rejected</code> via the state machine (terminal).</li>
+            <li>Insert a <code>TicketLog</code> row with the mandatory <code>reason</code>.</li>
+            <li>Save. After commit: fire <code>TicketRejected</code> (carries the reason).</li>
+        </ol>
+
+        <h3><code>BulkApproveTicketsAction</code></h3>
+        <p>
+            Deps: <code>ApproveTicketAction</code> — reused directly rather than duplicating
+            eligibility logic. Loops the de-duplicated ticket ID list; each call runs in its own
+            transaction (via the inner action, not one shared transaction for the whole batch).
+            Catches <code>StepNotAssignableToActor</code>, <code>InvalidTicketTransition</code>,
+            and <code>ModelNotFoundException</code> per ticket and routes that ID into
+            <code>skippedTicketIds</code> instead of failing the batch — matching CLAUDE.md §4.5's
+            "skipped and reported, not silently dropped, not treated as an error." Every call is
+            independently idempotent, so resubmitting the same ID list is a no-op for tickets
+            already advanced past their eligible step.
+        </p>
+
+        <h3>DTOs</h3>
+        <table>
+            <thead><tr><th>DTO</th><th>Fields</th><th>Used by</th></tr></thead>
+            <tbody>
+                <tr><td><code>CreateTicketData</code></td><td><code>title, description, attachmentUuid</code></td><td><code>CreateTicketAction</code></td></tr>
+                <tr><td><code>ApprovalDecisionData</code></td><td><code>reason</code></td><td><code>RejectTicketAction</code></td></tr>
+                <tr><td><code>BulkApprovalResult</code></td><td><code>approvedTicketIds, skippedTicketIds</code></td><td>Returned by <code>BulkApproveTicketsAction</code></td></tr>
+            </tbody>
+        </table>
+
+        <h2 id="infrastructure">Infrastructure</h2>
+        <h3><code>Infrastructure/Persistence/EloquentTicketRepository.php</code></h3>
+        <table>
+            <thead><tr><th>Method</th><th>Query</th></tr></thead>
+            <tbody>
+                <tr><td><code>findOrFail</code></td><td><code>Ticket::query()-&gt;findOrFail($id)</code></td></tr>
+                <tr><td><code>lockForUpdate</code></td><td><code>Ticket::query()-&gt;whereKey($id)-&gt;lockForUpdate()-&gt;firstOrFail()</code></td></tr>
+                <tr><td><code>create</code></td><td>New <code>Ticket</code>, status <code>Pending</code>, <code>current_step_order = 1</code>, saved</td></tr>
+                <tr><td><code>paginateForUser</code></td><td><code>forUser($userId)-&gt;when($status,...)-&gt;latest('id')-&gt;paginate($perPage)</code></td></tr>
+                <tr><td><code>paginateForStep</code></td><td>With <code>$status</code>: filters status + step order directly. Without: uses the <code>awaitingStep()</code> scope (<code>status=Pending AND current_step_order=$order</code>)</td></tr>
+            </tbody>
+        </table>
+
+        <h2 id="http">Http</h2>
+        <h3>Controllers</h3>
+        <table>
+            <thead><tr><th>Controller</th><th>Role</th></tr></thead>
+            <tbody>
+                <tr><td><code>Http/Controllers/Web/TicketPageController</code></td>
+                    <td>Blade-shell only — returns the mount-point view, never ticket data. <code>index/create/show/adminIndex</code>.</td></tr>
+                <tr><td><code>Http/Controllers/Api/TicketController</code></td>
+                    <td><code>index</code> (paginated, own tickets only), <code>store</code> (via <code>CreateTicketAction</code>), <code>show</code> (403 via policy).</td></tr>
+                <tr><td><code>Http/Controllers/Admin/TicketApprovalController</code></td>
+                    <td><code>index</code> (queue for the caller's step), <code>approve</code>, <code>reject</code>, <code>bulkApprove</code>.</td></tr>
+            </tbody>
+        </table>
+
+        <h3>FormRequests</h3>
+        <table>
+            <thead><tr><th>Request</th><th>Authorizes</th><th>Rules</th></tr></thead>
+            <tbody>
+                <tr><td><code>StoreTicketRequest</code></td><td><code>can('create', Ticket::class)</code></td>
+                    <td><code>title</code>: required, string, max:255 · <code>description</code>: required, string, max:10000 · <code>attachment_uuid</code>: required, uuid, must belong to the requesting user (<code>MediaFileUuid</code> rule)</td></tr>
+                <tr><td><code>ApproveTicketRequest</code></td><td><code>can('decide', $ticket)</code></td><td>none (no body)</td></tr>
+                <tr><td><code>RejectTicketRequest</code></td><td><code>can('decide', $ticket)</code></td><td><code>reason</code>: required, string, max:2000</td></tr>
+                <tr><td><code>BulkApproveRequest</code></td><td><code>$user-&gt;role-&gt;isAdmin()</code></td><td><code>ticket_ids</code>: required array, min:1 · each: integer, distinct</td></tr>
+            </tbody>
+        </table>
+        <p>
+            <code>BulkApproveRequest</code> authorizes only "is this caller an admin at all" —
+            per-ticket eligibility (does this ticket sit on <em>this</em> admin's step) is
+            deliberately deferred to <code>BulkApproveTicketsAction</code>, which is why
+            ineligible tickets come back as <em>skipped</em>, not a blanket 403.
+        </p>
+
+        <h3>Resources — the shape the frontend depends on</h3>
+        <p>
+            See <a href="frontend-services.html">Frontend Services</a> for how these fields are
+            consumed. <code>TicketResource</code>:
+        </p>
+        <table class="field-table">
+            <thead><tr><th>Field</th><th>Notes</th></tr></thead>
+            <tbody>
+                <tr><td><code>id, tracking_code, title, description</code></td><td>—</td></tr>
+                <tr><td><code>status</code></td><td>raw enum value (e.g. <code>"pending"</code>)</td></tr>
+                <tr><td><code>display_status</code></td><td><code>"{status.label()} — {currentStep.name}"</code> when the current step is loaded — the presentation-layer composition CLAUDE.md §4.6 calls for</td></tr>
+                <tr><td><code>current_step_order</code></td><td>—</td></tr>
+                <tr><td><code>rejected_at_step_name</code></td><td>only when <code>rejectedAtStep</code> is eager-loaded</td></tr>
+                <tr><td><code>attachment</code></td><td>the single <code>ticket_attachment</code> media file, or <code>null</code></td></tr>
+                <tr><td><code>user</code></td><td><code>{id, name, email}</code>, only when eager-loaded</td></tr>
+                <tr><td><code>current_step_name</code>, <code>can_decide</code>, <code>approval_chain</code>, <code>logs</code></td>
+                    <td><strong>detail-only</strong> — gated on <code>logs</code> being eager-loaded, so the list endpoint doesn't pay for them. <code>can_decide</code> calls the policy directly: <code>$request-&gt;user()?-&gt;can('decide', $this)</code>. <code>approval_chain</code> is an array of <code>{order, name, state}</code> per configured step, <code>state</code> ∈ <code>rejected|done|current|upcoming</code>.</td></tr>
+                <tr><td><code>created_at</code></td><td>—</td></tr>
+            </tbody>
+        </table>
+        <p><code>TicketLogResource</code>: <code>id, sequence, action, actor_name, actor_role, step_name, from_status, to_status, reason, occurred_at</code> — this is the raw material of the approval timeline the frontend renders.</p>
+
+        <h3>Middleware &amp; routes</h3>
+        <p><code>EnsureUserIsAdmin</code>: <code>abort_unless($user?-&gt;role-&gt;isAdmin(), 403)</code>.
+           Both <code>routes/api.php</code> and <code>routes/web.php</code> run through the
+           <strong><code>web</code> middleware group</strong> (session/cookie auth) — not
+           Sanctum, since the Vue app is served same-origin from a Blade shell.</p>
+        <table>
+            <thead><tr><th>Method</th><th>Path</th><th>Name</th></tr></thead>
+            <tbody>
+                <tr><td>GET</td><td><code>/api/v1/tickets</code></td><td><code>api.tickets.index</code></td></tr>
+                <tr><td>POST</td><td><code>/api/v1/tickets</code> <em>(throttle:ticket-creation)</em></td><td><code>api.tickets.store</code></td></tr>
+                <tr><td>GET</td><td><code>/api/v1/tickets/{ticket}</code></td><td><code>api.tickets.show</code></td></tr>
+                <tr><td>GET</td><td><code>/api/v1/admin/tickets</code></td><td><code>api.admin.tickets.index</code></td></tr>
+                <tr><td>POST</td><td><code>/api/v1/admin/tickets/bulk-approve</code></td><td><code>api.admin.tickets.bulk-approve</code></td></tr>
+                <tr><td>POST</td><td><code>/api/v1/admin/tickets/{ticket}/approve</code></td><td><code>api.admin.tickets.approve</code></td></tr>
+                <tr><td>POST</td><td><code>/api/v1/admin/tickets/{ticket}/reject</code></td><td><code>api.admin.tickets.reject</code></td></tr>
+                <tr><td>GET</td><td><code>/tickets</code>, <code>/tickets/create</code>, <code>/tickets/{ticket}</code></td><td>Blade shells (user)</td></tr>
+                <tr><td>GET</td><td><code>/admin/tickets</code>, <code>/admin/tickets/{ticket}</code></td><td>Blade shells (admin)</td></tr>
+            </tbody>
+        </table>
+
+        <h2 id="listeners">Listeners</h2>
+        <table>
+            <thead><tr><th>Listener</th><th>Listens to</th><th>Does</th></tr></thead>
+            <tbody>
+                <tr><td><code>HandOffToDispatch</code></td><td><code>TicketFullyApproved</code></td>
+                    <td>Calls <code>Dispatching</code>'s <code>QueueMessageAction</code> with
+                    <code>idempotencyKey: "ticket:{id}"</code>. The <strong>only</strong> place
+                    Ticketing reaches into Dispatching — and only its published Application entry
+                    point, never Domain/Infrastructure/Models.</td></tr>
+                <tr><td><code>RecordStatusChange</code></td><td><code>MessageDispatched</code>, <code>MessageFailed</code>
+                    (from <code>Modules\Dispatching\Domain\Events</code>)</td>
+                    <td>Filters to <code>reference_type === 'ticket'</code> itself (Dispatching never learns what a ticket is);
+                    locks the ticket, steps through <code>Dispatching</code> first if currently <code>DispatchFailed</code>
+                    (see the state graph's missing edge), transitions via the state machine. Writes no
+                    <code>TicketLog</code> row — ticket status here is a projection of outbox state, not a new audit fact.</td></tr>
+                <tr><td><code>SendDecisionNotification</code></td><td><code>TicketFullyApproved</code>, <code>TicketRejected</code></td>
+                    <td>Queues <code>TicketDecisionNotification</code> to the ticket's owner. "Approved" fires only on
+                    full-chain completion, never on an intermediate single-step approval.</td></tr>
+            </tbody>
+        </table>
+
+        <h2 id="models">Models</h2>
+        <p>Relations, casts, scopes only — confirmed no business logic in any of the three.</p>
+        <table>
+            <thead><tr><th>Model</th><th>Guarded</th><th>Notable</th></tr></thead>
+            <tbody>
+                <tr><td><code>Ticket</code></td>
+                    <td><code>id, status, current_step_order, rejected_at_step_id, tracking_code, timestamps</code></td>
+                    <td><code>status</code>/<code>current_step_order</code> guarded so every change must go through
+                        the state machine, never mass assignment. <code>tracking_code</code> guarded because it's
+                        generated (<code>booted()</code> auto-fills <code>TCK-{year}-{id}</code> on create), not
+                        client-supplied. Relations: <code>user, logs (ordered by sequence), rejectedAtStep, currentStep</code>.
+                        Scopes: <code>forUser</code>, <code>awaitingStep</code>.</td></tr>
+                <tr><td><code>TicketLog</code></td><td><code>id, timestamps</code></td>
+                    <td>Append-only by convention — nothing in the codebase updates or soft-deletes a row here.
+                        <code>nextSequenceFor()</code> is safe only because the caller already holds the ticket's
+                        row lock at that point.</td></tr>
+                <tr><td><code>ApprovalStep</code></td><td><code>id, timestamps</code></td>
+                    <td>Configuration rows, written only by seeders. <code>maxOrder()</code> static helper.</td></tr>
+            </tbody>
+        </table>
+
+        <h2 id="policies">Policies</h2>
+        <p><code>TicketPolicy</code> (deps: <code>ApprovalChain</code>) — the one place per-level authorization lives, never inline in a controller <code>if</code>:</p>
+        <table>
+            <thead><tr><th>Method</th><th>Rule</th></tr></thead>
+            <tbody>
+                <tr><td><code>view</code></td><td><code>role-&gt;isAdmin() || ticket-&gt;user_id === user-&gt;id</code></td></tr>
+                <tr><td><code>create</code></td><td><code>role === UserRole::User</code> — admins don't create tickets</td></tr>
+                <tr><td><code>decide</code></td><td><code>false</code> unless <code>status === Pending</code>; otherwise resolves the current step and checks <code>user-&gt;role === step-&gt;required_role</code></td></tr>
+            </tbody>
+        </table>
+
+        <h2 id="notifications">Notifications</h2>
+        <p><code>TicketDecisionNotification implements ShouldQueue</code> — channels
+           <code>database</code> + <code>mail</code>. Carries <code>Ticket, bool $approved,
+           ?string $reason</code>. Mail subject: <code>"Ticket {tracking_code}: Approved|Rejected"</code>,
+           includes the reason line only when rejected and a reason is present.</p>
+
+        <h2 id="database">Database</h2>
+        <h3>Migrations</h3>
+        <table>
+            <thead><tr><th>Table</th><th>Key columns</th></tr></thead>
+            <tbody>
+                <tr><td><code>approval_steps</code></td><td><code>order</code> (unique), <code>name</code>, <code>required_role</code></td></tr>
+                <tr><td><code>tickets</code></td><td><code>user_id, tracking_code (unique), title, description, status, current_step_order, rejected_at_step_id</code>. Indexes on <code>(user_id, status)</code> and <code>(status, current_step_order)</code>.</td></tr>
+                <tr><td><code>ticket_logs</code></td><td><code>ticket_id, sequence, action, actor_id, actor_role, approval_step_id, from_status, to_status, reason, context (json), occurred_at, approval_dedup_key (unique)</code>. Composite unique on <code>(ticket_id, sequence)</code>.</td></tr>
+            </tbody>
+        </table>
+
+        <h3>Seeders — the "add a Level 3" proof</h3>
+        <pre><code>// ApprovalStepSeeder
+ApprovalStep::updateOrCreate(['order' =&gt; 1], ['name' =&gt; 'بررسی فنی', 'required_role' =&gt; AdminLevel1]);
+ApprovalStep::updateOrCreate(['order' =&gt; 2], ['name' =&gt; 'تأیید نهایی', 'required_role' =&gt; AdminLevel2]);</code></pre>
+        <p>
+            A third approval level is one more <code>updateOrCreate</code> call with
+            <code>order =&gt; 3</code> — nothing in <code>ApprovalChain</code>,
+            <code>ApproveTicketAction</code>, or <code>TicketStatus</code> hard-codes "2 steps."
+            <code>AdminUserSeeder</code> creates exactly the two admins CLAUDE.md requires
+            (<code>level1@example.test</code>, <code>level2@example.test</code>) via
+            <code>firstOrNew(...)-&gt;forceFill(...)-&gt;save()</code> — admins exist
+            <strong>exclusively</strong> through this seeder, there is no self-registration path
+            for admin roles anywhere in the app.
+        </p>
+
+        <h2 id="patterns">Design patterns used in this module</h2>
+        <p>
+            <span class="chip state-machine">State Machine</span>
+            <span class="chip repository">Repository</span>
+            <span class="chip action">Action / Command</span>
+            <span class="chip dto">DTO</span>
+            <span class="chip policy">Policy</span>
+            <span class="chip observer">Observer (domain events)</span>
+        </p>
+        <p>Full justification for each on the <a href="design-patterns.html">Design Patterns</a> page.</p>
+
+        <footer class="docfoot">
+            See also: <a href="state-machine.html">State Machine</a> for the transition graph this
+            module enforces, <a href="dispatching-module.html">Dispatching Module</a> for what
+            happens after <code>TicketFullyApproved</code> fires, and
+            <a href="frontend-services.html">Frontend Services</a> for how the Vue layer consumes
+            these exact endpoints and resource shapes.
+        </footer>
+    </main>
+</div>
+
+</body>
+</html>
